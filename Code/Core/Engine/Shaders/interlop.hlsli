@@ -271,8 +271,8 @@ struct ViewportGpu
 struct RenderSettingsGpu
 {
   f32    focal_dist;                    // In meters
-  f32    focal_range;                   // In meters
-  f32    dof_blur_radius;               //
+  f32    focal_length;                  // In meters
+  f32    sensor_height;                 // In meters
   u32    dof_sample_count;              //
 
   f32    aperture;                      // In f-stops (aperture 16 => f/16)
@@ -387,43 +387,6 @@ struct PointLight
   f32   intensity;
 
   uint2 __pad0__;
-};
-
-#define kDoFResolutionScale 2
-
-struct DoFCocSrt
-{
-  Texture2DPtr<float4>   hdr_buffer;
-  Texture2DPtr<float>    depth_buffer;
-  RWTexture2DPtr<float4> coc_buffer;
-
-  f32 z_near;
-  f32 aperture;
-  f32 focal_dist;
-  f32 focal_range;
-};
-
-struct DoFBokehBlurSrt
-{
-  Texture2DPtr<float>    depth_buffer;
-  Texture2DPtr<float4>   coc_buffer;
-  Texture2DPtr<float4>   hdr_buffer;
-
-  RWTexture2DPtr<float4> blur_buffer;
-
-  f32                    z_near;
-  f32                    blur_radius;
-  u32                    sample_count;
-};
-
-struct DoFCompositeSrt
-{
-  Texture2DPtr<float4>   coc_buffer;
-
-  Texture2DPtr<float4>   hdr_buffer;
-  Texture2DPtr<float4>   blur_buffer;
-
-  RWTexture2DPtr<float4> render_target;
 };
 
 struct TemporalAASrt

@@ -38,6 +38,16 @@ float luma_rec709(float3 color)
   return 0.2126f * color.r + 0.7152f * color.g + 0.0722f * color.b;
 }
 
+float3 luma_weight_color_rec709(float3 color)
+{
+  return color / (1.0f + luma_rec709(color));
+}
+
+float3 inverse_luma_weight_color_rec709(float3 color)
+{
+  return color / (1.0f - luma_rec709(color));
+}
+
 template<int N>
 vector<f32, N> snorm16_to_f32(vector<s16, N> packed)
 {

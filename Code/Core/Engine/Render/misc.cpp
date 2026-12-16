@@ -128,8 +128,9 @@ render_handler_frame_init(const RenderEntry*, u32)
 f64 g_CpuEffectiveTime = 0.0;
 
 void
-render_handler_debug_ui(const RenderEntry*, u32)
+render_handler_debug_ui(const RenderEntry* entry, u32)
 {
+  const SwapChain* swap_chain = (const SwapChain*)entry->data;
   ImGui::Begin("Rendering");
   static bool s_ShowDetailedPerformance = false;
 
@@ -168,10 +169,10 @@ render_handler_debug_ui(const RenderEntry*, u32)
   ImGui::DragFloat("Focal Distance", &s_FocalDistance, 0.01f, 0.0f, 1000.0f);
   g_Renderer.settings.focal_dist = 0.9f * g_Renderer.settings.focal_dist + 0.1f * s_FocalDistance;
 
-  ImGui::DragFloat("Focal Range", &g_Renderer.settings.focal_range, 0.01f, 0.0f, 100.0f);
+  ImGui::DragFloat("Focal Length", &g_Renderer.settings.focal_length, 0.0001f, 0.5f, 0.0001f);
+  ImGui::DragFloat("Sensor Height", &g_Renderer.settings.sensor_height, 0.0001f, 0.024f, 0.0001f);
 
   ImGui::DragInt("DoF Sample Count", (s32*)&g_Renderer.settings.dof_sample_count, 1.0f, 0, 256);
-  ImGui::DragFloat("DoF Blur Radius", &g_Renderer.settings.dof_blur_radius, 0.1f, 0.0f, 40.0f);
 
   ImGui::DragFloat3("Probe Spacing", (f32*)&g_Renderer.settings.diffuse_gi_probe_spacing, 0.01f, 0.0, 25.0);
   // ImGui::DragInt("Probe Debug Rays", (s32*)&g_Renderer.settings.debug_probe_ray_idx, 1.0f, -1, 0x1000);
@@ -211,7 +212,7 @@ render_handler_debug_ui(const RenderEntry*, u32)
   s_Buffer[s_Offset].target_ms      = target_ms;
   s_Buffer[s_Offset].cpu_frame_time = g_CpuEffectiveTime;
   s_Buffer[s_Offset].gpu_frame_time = gpu_effective_time;
-  s_Buffer[s_Offset].err_time       = g_MainWindow->swap_chain.missed_vsync ? frame_ms : 0.0;
+  s_Buffer[s_Offset].err_time       = swap_chain->missed_vsync ? frame_ms : 0.0;
 
   s_Offset                         = (s_Offset + 1) % kFrameTimeBufferSize;
 
@@ -284,13 +285,13 @@ render_handler_debug_ui(const RenderEntry*, u32)
       RenderHandlerId handler = kRenderHandlerCount;
       for (u32 ientry = 0; ientry < batch->entry_count; ientry++)
       {
-        const RenderEntry* entry = batch->entries + ientry;
-        if (handler == entry->handler)
+        const RenderEntry* render_entry = batch->entries + ientry;
+        if (handler == render_entry->handler)
         {
           continue;
         }
 
-        handler = entry->handler;
+        handler = render_entry->handler;
         const char* name = kRenderHandlerNames[handler];
         // NOTE(bshihabi): This is a hack due to the one-frame behind issue of timestamps
         if (has_gpu_profiler_timestamp(name, tag))

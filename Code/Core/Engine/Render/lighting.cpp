@@ -33,4 +33,6 @@ render_handler_lighting(const RenderEntry*, u32)
   gpu_bind_compute_pso(cmd, kCS_StandardBrdf);
   gpu_bind_srt(cmd, srt);
   gpu_dispatch(cmd, ALIGN_POW2(view_ctx->width, 8) / 8, ALIGN_POW2(view_ctx->height, 8) / 8, 1);
+
+  gpu_texture_layout_transition(cmd, &buffers->hdr.texture,                               kGpuTextureLayoutShaderResource);
 }

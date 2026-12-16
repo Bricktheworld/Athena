@@ -29,3 +29,29 @@ struct DebugBVHSrt
 {
   RWTexture2DPtr<float4> dst;
 };
+
+struct DebugCoCSrt
+{
+  Texture2DPtr<float4>   coc_buffer;
+  RWTexture2DPtr<float4> dst;
+};
+
+struct DebugColorPointOpaqueSrt
+{
+  Texture2DPtr<float4>   src;
+  RWTexture2DPtr<float4> dst;
+};
+
+struct DebugCoCTilesSrt
+{
+  Texture2DPtr<float2>   coc_tiles;
+  RWTexture2DPtr<float4> dst;
+
+  uint                   is_show_min;
+};
+
+struct DebugDoFAlphaSrt
+{
+  Texture2DPtr<float4>   blur_buffer;
+  RWTexture2DPtr<float4> dst;
+};

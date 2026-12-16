@@ -22,6 +22,8 @@
 #include <dxgi1_6.h>
 #include <wrl.h>
 
+struct Window;
+
 struct GpuDevice;
 extern GpuDevice* g_GpuDevice;
 
@@ -768,7 +770,7 @@ enum GpuDeviceFlags : u32
   kGpuFlagsEnableDevelopmentStablePower = 0x1 << 3,
 };
 
-void init_gpu_device(HWND window, u32 flags);
+void init_gpu_device(const Window* window, u32 flags);
 void destroy_gpu_device();
 
 void wait_for_gpu_device_idle(GpuDevice* device);
@@ -801,13 +803,13 @@ struct SwapChain
   bool fullscreen:        1 = false;
 };
 
-SwapChain init_swap_chain(HWND window, const GpuDevice* device);
+SwapChain init_swap_chain(const Window* window, const GpuDevice* device);
 void destroy_swap_chain(SwapChain* swap_chain);
 
 GpuTexture* swap_chain_acquire(SwapChain* swap_chain);
 void swap_chain_wait_latency(SwapChain* swap_chain);
 void swap_chain_submit(SwapChain* swap_chain, const GpuDevice* device, const GpuTexture* rtv);
-void swap_chain_resize(SwapChain* swap_chain, HWND window, GpuDevice* device);
+void swap_chain_resize(SwapChain* swap_chain, const Window* window, GpuDevice* device);
 
 void set_descriptor_heaps(CmdList* cmd, const DescriptorPool* heaps, u32 num_heaps);
 void set_descriptor_heaps(CmdList* cmd, Span<const DescriptorPool*> heaps);
@@ -849,15 +851,6 @@ void gpu_copy_buffer(
   u64      src_offset,
   u64      bytes
 );
-
-struct GpuTextureCopyableFootprint
-{
-  u64 offset                = 0;
-  u64 row_count             = 0;
-  u64 row_byte_count        = 0;
-  u64 row_padded_byte_count = 0;
-  u64 total_size            = 0;
-};
 
 GpuTextureCopyableFootprint gpu_get_texture_copyable_footprint(const GpuTextureDesc& desc);
 

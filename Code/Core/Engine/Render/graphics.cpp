@@ -8,6 +8,8 @@
 #include "Core/Engine/Render/graphics.h"
 #include "Core/Engine/Render/frame_time.h"
 
+#include "Core/Engine/Platform/window.h"
+
 #include "Core/Engine/Shaders/root_signature.hlsli"
 
 #include "Core/Vendor/D3D12/d3dx12.h"
@@ -1011,7 +1013,7 @@ check_feature_support()
 }
 
 void
-init_gpu_device(HWND window, u32 flags)
+init_gpu_device(const Window* window, u32 flags)
 {
   if (g_GpuDevice == nullptr)
   {
@@ -1050,7 +1052,7 @@ init_gpu_device(HWND window, u32 flags)
     }
 
     PIXLoadLatestWinPixGpuCapturerLibrary();
-    PIXSetTargetWindow(window);
+    PIXSetTargetWindow(window->win32_hwnd);
 
   }
 #endif
@@ -1059,7 +1061,7 @@ init_gpu_device(HWND window, u32 flags)
   defer { COM_RELEASE(factory); };
 
   IDXGIAdapter1* adapter; 
-  init_d3d12_device(window, factory, &adapter, &g_GpuDevice->d3d12, g_GpuDevice->gpu_name);
+  init_d3d12_device(window->win32_hwnd, factory, &adapter, &g_GpuDevice->d3d12, g_GpuDevice->gpu_name);
   defer { COM_RELEASE(adapter); };
 
   check_feature_support();
@@ -2480,7 +2482,7 @@ set_hdr_metadata(IDXGISwapChain4* swap_chain1, f32 min_output_nits, f32 max_outp
 }
 
 SwapChain
-init_swap_chain(HWND window, const GpuDevice* device)
+init_swap_chain(const Window* window, const GpuDevice* device)
 {
   auto* factory = init_factory();
   defer { COM_RELEASE(factory); };
@@ -2488,7 +2490,7 @@ init_swap_chain(HWND window, const GpuDevice* device)
   SwapChain ret = {0};
 
   RECT client_rect;
-  GetClientRect(window, &client_rect);
+  GetClientRect(window->win32_hwnd, &client_rect);
   ret.width             = client_rect.right - client_rect.left;
   ret.height            = client_rect.bottom - client_rect.top;
   ret.format            = kGpuFormatRGB10A2Unorm;
@@ -2514,7 +2516,7 @@ init_swap_chain(HWND window, const GpuDevice* device)
   HASSERT(
     factory->CreateSwapChainForHwnd(
       device->graphics_queue.d3d12_queue,
-      window,
+      window->win32_hwnd,
       &swap_chain_desc,
       nullptr,
       nullptr,
@@ -2522,7 +2524,7 @@ init_swap_chain(HWND window, const GpuDevice* device)
     )
   );
 
-  HASSERT(factory->MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER));
+  HASSERT(factory->MakeWindowAssociation(window->win32_hwnd, DXGI_MWA_NO_ALT_ENTER));
   HASSERT(swap_chain1->QueryInterface(IID_PPV_ARGS(&ret.d3d12_swap_chain)));
   COM_RELEASE(swap_chain1);
 
@@ -2806,12 +2808,12 @@ swap_chain_submit(SwapChain* swap_chain, const GpuDevice* device, const GpuTextu
 }
 
 void
-swap_chain_resize(SwapChain* swap_chain, HWND window, GpuDevice* device)
+swap_chain_resize(SwapChain* swap_chain, const Window* window, GpuDevice* device)
 {
   wait_for_gpu_device_idle(device);
 
   RECT client_rect;
-  GetClientRect(window, &client_rect);
+  GetClientRect(window->win32_hwnd, &client_rect);
 
   swap_chain->width  = client_rect.right - client_rect.left;
   swap_chain->height = client_rect.bottom - client_rect.top;

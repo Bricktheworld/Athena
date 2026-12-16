@@ -5,7 +5,7 @@
 // TODO(bshihabi): Put this somewhere better...
 extern f64 g_CpuEffectiveTime;
 void render_handler_frame_init(const RenderEntry*, u32);
-void render_handler_debug_ui(const RenderEntry*, u32);
+void render_handler_debug_ui(const RenderEntry* entry, u32);
 void render_handler_indirect_debug_draw(const RenderEntry*, u32);
 
 // void init_imgui_pass(AllocHeap heap, RgBuilder* builder, RgHandle<GpuTexture>* dst);

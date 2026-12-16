@@ -13,7 +13,6 @@ render_handler_temporal_aa(const RenderEntry*, u32)
   const ViewCtx*        view     = &g_RenderHandlerState.main_view;
   const RenderSettings* settings = &g_RenderHandlerState.settings;
 
-  gpu_texture_layout_transition(cmd, &buffers->hdr.texture,                                 kGpuTextureLayoutShaderResource);
   gpu_texture_layout_transition(cmd, &buffers->taa.get_temporal(-1)->texture,               kGpuTextureLayoutShaderResource);
   gpu_texture_layout_transition(cmd, &buffers->gbuffer.velocity.get_temporal(-1)->texture,  kGpuTextureLayoutShaderResource);
   gpu_texture_layout_transition(cmd, &buffers->gbuffer.velocity.get_temporal( 0)->texture,  kGpuTextureLayoutShaderResource);
@@ -24,7 +23,7 @@ render_handler_temporal_aa(const RenderEntry*, u32)
 
     TemporalAASrt srt;
     srt.prev_hdr      = {buffers->taa.get_temporal(-1)->srv.index};
-    srt.curr_hdr      = {buffers->hdr.srv.index};
+    srt.curr_hdr      = {buffers->dof_composited.srv.index};
     srt.prev_velocity = {buffers->gbuffer.velocity.get_temporal(-1)->srv.index};
     srt.curr_velocity = {buffers->gbuffer.velocity.get_temporal( 0)->srv.index};
     srt.gbuffer_depth = {buffers->gbuffer.depth.srv.index};
@@ -36,7 +35,7 @@ render_handler_temporal_aa(const RenderEntry*, u32)
   else
   {
     TextureCopySrt srt;
-    srt.src = Texture2DPtr<Vec4> {buffers->hdr.srv.index};
+    srt.src = Texture2DPtr<Vec4> {buffers->dof_composited.srv.index};
     srt.dst = RWTexture2DPtr<Vec4>{buffers->taa.get_temporal(0)->uav.index};
     gpu_bind_compute_pso(cmd, kCS_TextureCopy);
     gpu_bind_srt(cmd, srt);

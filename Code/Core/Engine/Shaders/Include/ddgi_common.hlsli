@@ -86,7 +86,7 @@ struct RtDiffuseGiProbeBlendSrt
 #if !defined(__cplusplus)
 float3 get_probe_spacing(uint clipmap_idx)
 {
-  return g_RenderSettings.diffuse_gi_probe_spacing * pow(2.5f, clipmap_idx);
+  return g_RenderSettings.diffuse_gi_probe_spacing * exp2(clipmap_idx);
 }
 
 int3 get_clipmap_origin(uint clipmap_idx)
@@ -179,7 +179,9 @@ Nits3 sample_indirect_luminance(float3 ws_pos, float3 normal, float3 diffuse, Te
     bool   below_volume       = get_probe_ws_pos(probe_base, clipmap_idx).y > biased_ws_pos.y;
 
     // I only blend XZ clipmaps for now because it's not very common to move up/down
-    if (clipmap_idx < kProbeClipmapCount - 1 && (any(probe_base.xz <= 1) || any(probe_base.xz >= kProbeCountPerClipmap.xz - 2)))
+    // We only blend up to clipmap 2 because if we do further than that, the difference between the clipmaps becomes extreme and
+    // the noise becomes the primary distracting factor.
+    if (clipmap_idx < 1 && (any(probe_base.xz <= 2) || any(probe_base.xz >= kProbeCountPerClipmap.xz - 3)))
     {
       int3   clipmap_origin    = get_clipmap_origin(clipmap_idx);
       float3 probe_spacing     = get_probe_spacing(clipmap_idx);
@@ -187,7 +189,7 @@ Nits3 sample_indirect_luminance(float3 ws_pos, float3 normal, float3 diffuse, Te
       float2 ls_dist           = abs(biased_ws_pos.xz - clipmap_origin_ws.xz) / probe_spacing.xz;
       float2 clipmap_extents   = 0.5f * kProbeCountPerClipmap.xz;
       float2 dist_from_edge    = (clipmap_extents - ls_dist);
-      float  fade              = saturate(min(dist_from_edge.x, dist_from_edge.y)) / 1.5f;
+      float  fade              = saturate(min(dist_from_edge.x, dist_from_edge.y)) / 3.0f;
       if (blue_noise > fade)
       {
         clipmap_idx++;
@@ -257,7 +259,7 @@ Nits3 sample_indirect_luminance(float3 ws_pos, float3 normal, float3 diffuse, Te
   return sample_indirect_luminance(ws_pos, normal, diffuse, diffuse_gi_page_table, diffuse_gi_probes, 0.0f, false);
 }
 
-float get_indirect_vbbr(float3 ws_pos, float3 normal, Texture2DArray<u32> diffuse_gi_page_table, StructuredBuffer<DiffuseGiProbe> diffuse_gi_probes)
+float get_indirect_variance(float3 ws_pos, float3 normal, Texture2DArray<u32> diffuse_gi_page_table, StructuredBuffer<DiffuseGiProbe> diffuse_gi_probes)
 {
   // Helps deal with cases where the nearest probe is "inside" the geometry, so the backface weights basically just kill it, we'd ideally want to choose the neighboring cube of probes
   static const float kSampleBias = 0.1f;
@@ -266,7 +268,7 @@ float get_indirect_vbbr(float3 ws_pos, float3 normal, Texture2DArray<u32> diffus
 
   uint   clipmap_idx          = 0;
   int3   probe_base           = get_probe_floor(biased_ws_pos, clipmap_idx);
-  float  vbbr                 = 0.0f;
+  float  variance             = 0.0f;
   while (clipmap_idx < kProbeClipmapCount)
   {
     float3 probe_base_dist    = biased_ws_pos - get_probe_ws_pos(probe_base, clipmap_idx);
@@ -309,13 +311,13 @@ float get_indirect_vbbr(float3 ws_pos, float3 normal, Texture2DArray<u32> diffus
       u32    probe_idx              = diffuse_gi_page_table[tex_coord];
       DiffuseGiProbe probe          = diffuse_gi_probes[probe_idx];
 
-      vbbr += probe.inconsistency * weight;
+      variance += probe.inconsistency * weight;
       total_weights += weight;
     }
 
     if (total_weights > 0.0f)
     {
-      vbbr /= total_weights;
+      variance /= total_weights;
       break;
     }
 
@@ -323,7 +325,7 @@ float get_indirect_vbbr(float3 ws_pos, float3 normal, Texture2DArray<u32> diffus
     probe_base           = get_probe_floor(biased_ws_pos, clipmap_idx);
   }
 
-  return vbbr;
+  return variance;
 }
 
 #endif

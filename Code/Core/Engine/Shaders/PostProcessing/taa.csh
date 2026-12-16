@@ -32,17 +32,6 @@ uint2 get_dilated_texel(int2 texel)
   return closest_texel_pos;
 }
 
-
-float3 luma_weight_color_rec709(float3 color)
-{
-  return color / (1.0f + luma_rec709(color));
-}
-
-float3 inverse_luma_weight_color_rec709(float3 color)
-{
-  return color / (1.0f - luma_rec709(color));
-}
-
 void tap_curr_buffer(
   int2 texel_offset,
   float2 uv,

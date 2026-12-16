@@ -7,6 +7,7 @@
 
 #include "Core/Engine/Render/graphics.h"
 #include "Core/Engine/Render/frame_time.h"
+#include "Core/Engine/Render/render_buffers.h"
 
 #include "Core/Engine/Shaders/root_signature.hlsli"
 
@@ -23,13 +24,6 @@ struct Window;
 
 extern ShaderManager*  g_ShaderManager;
 extern DescriptorPool* g_DescriptorCbvSrvUavPool;
-extern Window*         g_MainWindow;
-
-struct Window
-{
-  SwapChain swap_chain;
-  bool      needs_resize = false;
-};
 
 struct ShaderManager
 {
@@ -64,6 +58,17 @@ enum RenderDebugLayer : u32
   kRenderDebugDiffuse,
   kRenderDebugNormal,
 
+  kRenderDebugCoC,
+  kRenderDebugDoFBilateralHalfColor,
+  kRenderDebugDoFTilesMinCoC,
+  kRenderDebugDoFTilesMaxCoC,
+  kRenderDebugDoFTilesDilatedMinCoC,
+  kRenderDebugDoFTilesDilatedMaxCoC,
+  kRenderDebugDoFBackgroundHalf,
+  kRenderDebugDoFForegroundHalf,
+  kRenderDebugDoFBackgroundAlpha,
+  kRenderDebugDoFForegroundAlpha,
+
   kRenderDebugDepth,
   kRenderDebugHZB0,
   kRenderDebugHZB1,
@@ -81,6 +86,17 @@ static constexpr const char* kRenderDebugLayerNames[kRenderDebugLayerCount] =
   "GBuffer Albedo",
   "GBuffer Normals",
 
+  "Depth of Field CoC",
+  "Depth of Field Bilateral Half Color",
+  "Depth of Field Tiles Min CoC",
+  "Depth of Field Tiles Max CoC",
+  "Depth of Field Tiles Dilated Min CoC",
+  "Depth of Field Tiles Dilated Max CoC",
+  "Depth of Field Background Half",
+  "Depth of Field Foreground Half",
+  "Depth of Field Background Alpha",
+  "Depth of Field Foreground Alpha",
+
   "GBuffer Depth",
   "GBuffer HZB0",
   "GBuffer HZB1",
@@ -96,13 +112,13 @@ static_assert(ARRAY_LENGTH(kRenderDebugLayerNames) == kRenderDebugLayerCount, "M
 struct RenderSettings
 {
   // !!WARNING!! !!WARNING!! !!WARNING!!
-  f32   focal_dist               = 8.0f;
-  f32   focal_range              = 3.0f;
-  f32   dof_blur_radius          = 15.0f;
+  f32   focal_dist               = 8.0f;             // In meters
+  f32   focal_length             = 50.0f / 1000.0f;  // In meters
+  f32   sensor_height            = 3.0f / 1000.0f;  // In meters
   u32   dof_sample_count         = 32;
 
-  f32   aperture                 = 16.0f;
-  f32   shutter_time             = 1.0 / 60.0f;
+  f32   aperture                 = 16.0f;            // In f-stops
+  f32   shutter_time             = 1.0 / 60.0f;      // In seconds
   f32   iso                      = 500.0f;
   u32   debug_layer              = kRenderDebugDefault;
 
@@ -131,8 +147,8 @@ inline RenderSettingsGpu to_gpu_render_settings(const RenderSettings& settings)
 {
   RenderSettingsGpu ret;
   ret.focal_dist                = settings.focal_dist;
-  ret.focal_range               = settings.focal_range;
-  ret.dof_blur_radius           = settings.dof_blur_radius;
+  ret.focal_length              = settings.focal_length;
+  ret.sensor_height             = settings.sensor_height;
   ret.dof_sample_count          = settings.dof_sample_count;
   ret.aperture                  = settings.aperture;
   ret.shutter_time              = settings.shutter_time;
@@ -190,6 +206,10 @@ enum RenderLayer : u32
 
   kRenderLayerLighting,
 
+  kRenderLayerDepthOfField,
+
+  kRenderLayerTemporalAA,
+
   kRenderLayerPost,
 
   kRenderLayerDebug,
@@ -208,6 +228,8 @@ static constexpr const char* kRenderLayerNames[kRenderLayerCount] =
   "RtDiffuseGi",
   "GBuffer",
   "Lighting",
+  "Depth Of Field",
+  "Temporal AA",
   "Post",
   "Debug",
   "DebugDraw",
@@ -232,10 +254,13 @@ enum RenderHandlerId : u32
   kRenderHandlerLighting,
 
   kRenderHandlerDoFGenerateCoC,
+  kRenderHandlerDoFGenerateCoCTiles,
+  kRenderHandlerDoFDilateCoCTiles,
   kRenderHandlerDoFBokehBlur,
   kRenderHandlerDoFComposite,
 
   kRenderHandlerTemporalAA,
+  kRenderHandlerDownsampleAA,
 
   kRenderHandlerTonemapping,
 
@@ -265,9 +290,12 @@ static const char* kRenderHandlerNames[] =
   "RtDiffuseGiProbeBlend",
   "Lighting",
   "DoFGenerateCoC",
+  "DoFGenerateCoCTiles",
+  "DoFDilateCoCTiles",
   "DoFBokehBlur",
   "DoFComposite",
   "TemporalAA",
+  "DownsampleAA",
   "Tonemapping",
   "DebugUi",
   "DebugBuffers",
@@ -284,7 +312,7 @@ struct RenderEntry
 {
   u32             sort_key = 0;
   RenderHandlerId handler  = kRenderHandlerFrameInit;
-  void*           data     = nullptr;
+  const void*     data     = nullptr;
 };
 
 struct RenderBatch
@@ -314,14 +342,14 @@ struct ViewCtx
   u32          render_batch_count = 0;
 };
 
-void submit_render_entry  (ViewCtx* view_ctx, RenderLayer layer, RenderHandlerId handler, u32 sort_key, void* data);
+void submit_render_entry  (ViewCtx* view_ctx, RenderLayer layer, RenderHandlerId handler, u32 sort_key, const void* data);
 void submit_render_entries(ViewCtx* view_ctx, RenderLayer layer, RenderEntry* entries, u32 count);
 
 
 void init_renderer(
   const GpuDevice* device,
   const SwapChain* swap_chain,
-  HWND window
+  const Window*    window
 );
 void renderer_on_resize(const SwapChain* swap_chain);
 void destroy_renderer();
@@ -329,196 +357,6 @@ void destroy_renderer();
 
 
 typedef void (RenderHandler)(const RenderEntry* entries, u32 entry_count);
-
-struct RenderTarget
-{
-  GpuTexture    texture;
-  GpuDescriptor rtv;
-
-  // These have the same format as the texture. 
-  // If you want a different format you'll need to alloc your own descriptor
-  GpuDescriptor srv;
-  GpuDescriptor uav;
-};
-
-struct DepthTarget
-{
-  GpuTexture    texture;
-  GpuDescriptor dsv;
-
-  // These have the same format as the texture
-  // If you want a different format you'll need to alloc your own descriptor
-  GpuDescriptor srv;
-
-  // You can't access depth stencil buffers in unordered access because of
-  // hardware limitations (compression of the depth buffer and stuff)
-};
-
-template <typename T, size_t BufferedFrameCount = kFramesInFlight>
-struct TemporalResource
-{
-  T m_Resource[BufferedFrameCount];
-
-  // idx: a number from (-BufferedFrameCount, 0] that represents how many frames
-  // ago you want to access, for example:
-  //   idx =  0 -> Current frame
-  //   idx = -1 -> Previous frame
-  //   idx = -2 -> Two frames ago
-  // etc...
-  T* get_temporal(s32 idx)
-  {
-    ASSERT_MSG_FATAL(idx <= 0, "get_temporal() specified idx %d but expected a number from (%d, 0]. \nThis idx represents how many frames ago you wanted to access. For example: \n  idx = 0 -> Current frame\n  idx = -1 -> Previous frame", idx, -(s32)BufferedFrameCount);
-    ASSERT_MSG_FATAL(-idx < BufferedFrameCount, "get_temporal() specified idx %d but expected a number from (%d, 0]. \nThis idx represents how many frames ago you wanted to access. For example: \n  idx = 0 -> Current frame\n  idx = -1 -> Previous frame", idx, -(s32)BufferedFrameCount);
-
-    s32 signed_frame_id = (u32)g_FrameId;
-    signed_frame_id    += idx;
-    s64 temporal_idx    = modulo(signed_frame_id, kFramesInFlight);
-    ASSERT_MSG_FATAL(temporal_idx < BufferedFrameCount, "%lld >= %llu. This is a bug with TemporalResource::get_temporal", temporal_idx, BufferedFrameCount);
-    return &m_Resource[temporal_idx];
-  }
-
-  // By default, pointer access goes to the current frame which is sensible
-  T* operator->()
-  {
-    return get_temporal(0);
-  }
-};
-
-template <typename T>
-struct Texture2D
-{
-  GpuTexture    texture;
-  GpuDescriptor srv;
-  GpuDescriptor uav;
-
-  operator Texture2DPtr<T>() const
-  {
-    return Texture2DPtr<T>{srv.index};
-  }
-
-  operator RWTexture2DPtr<T>() const
-  {
-    return RWTexture2DPtr<T>{uav.index};
-  }
-};
-
-template <typename T>
-struct Texture2DArray
-{
-  GpuTexture    texture;
-  GpuDescriptor srv;
-  GpuDescriptor uav;
-
-  operator Texture2DArrayPtr<T>() const
-  {
-    return Texture2DArrayPtr<T>{srv.index};
-  }
-
-  operator RWTexture2DArrayPtr<T>() const
-  {
-    return RWTexture2DArrayPtr<T>{uav.index};
-  }
-};
-
-template <typename T>
-struct StructuredBuffer
-{
-  GpuBuffer     buffer;
-  GpuDescriptor srv;
-  GpuDescriptor uav;
-
-  operator StructuredBufferPtr<T>() const
-  {
-    return StructuredBufferPtr<T>{srv.index};
-  }
-
-  operator RWStructuredBufferPtr<T>() const
-  {
-    return RWStructuredBufferPtr<T>{uav.index};
-  }
-};
-
-template <typename T>
-struct AppendStructuredBuffer
-{
-  GpuBuffer     buffer;
-  GpuBuffer     counter;
-  GpuDescriptor srv;
-  GpuDescriptor uav;
-  GpuDescriptor counter_uav;
-
-  operator StructuredBufferPtr<T>() const
-  {
-    return StructuredBufferPtr<T>{srv.index};
-  }
-
-  operator RWStructuredBufferPtr<T>() const
-  {
-    return RWStructuredBufferPtr<T>{uav.index};
-  }
-};
-
-struct RenderBuffers
-{
-  struct GBuffer
-  {
-    RenderTarget                   material_id;
-    RenderTarget                   diffuse_metallic;
-    RenderTarget                   normal_roughness;
-    TemporalResource<RenderTarget> velocity;
-    DepthTarget                    depth;
-    Texture2D<f32>                 hzb;
-    GpuDescriptor                  hzb_mip_uavs[kHZBMipCount];
-  } gbuffer;
-
-  // Frame / misc
-  TemporalResource<GpuBuffer> viewport_buffer;
-  TemporalResource<GpuBuffer> render_settings;
-  GpuBuffer debug_draw_args_buffer;
-  StructuredBuffer<DebugLinePoint> debug_line_vert_buffer;
-  StructuredBuffer<DebugSdf> debug_sdf_buffer;
-
-  // Scene
-  StructuredBuffer<SceneObjGpu> scene_obj_buffer;
-  StructuredBuffer<RtObjGpu>    rt_obj_buffer;
-  AppendStructuredBuffer<D3D12RaytracingInstanceDesc> rt_tlas_instances;
-  GpuRtTlas rt_tlas;
-  GpuBuffer tlas_scratch;
-
-  // GBuffer indirect
-  AppendStructuredBuffer<MultiDrawIndirectIndexedArgs> indirect_args;
-  StructuredBuffer<u32> scene_obj_gpu_ids;
-  StructuredBuffer<u64> occlusion_results;
-
-  // Lighting / post-process
-  Texture2D<Vec4f16> hdr;
-  TemporalResource<RenderTarget> taa;
-  Texture2D<Vec4f16> coc_buffer;
-  Texture2D<Vec4f16> blur_buffer;
-  Texture2D<Vec4f16> depth_of_field;
-  RenderTarget tonemapped_buffer;
-
-  // DDGI
-  TemporalResource<Texture2DArray<u32>> probe_page_table;
-  StructuredBuffer<DiffuseGiProbe> probe_buffer;
-  StructuredBuffer<GiRayLuminance> ray_luminance;
-  StructuredBuffer<GiRayAlloc> ray_allocs;
-  StructuredBuffer<u32> probe_atomic_counters;
-
-  // Blue Noise
-  Texture2DArray<Unorm> blue_noise_unorm;
-  Texture2DArray<Vec2Unorm> blue_noise_uvec2;
-  Texture2DArray<Vec4Unorm> blue_noise_uvec3;
-
-  // Due to issues with render target aliasing, blits must be done at different times
-  // but they all end up in this buffer
-  RenderTarget  debug_buffer;
-
-  GpuRingBuffer upload_buffer;
-
-  GpuDescriptor back_buffer_rtv;
-
-};
 
 struct RenderHandlerState
 {
