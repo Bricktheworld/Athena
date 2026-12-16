@@ -1,4 +1,3 @@
-//#include "Core/Foundation/tests.h"
 #include "Core/Foundation/math.h"
 #include "Core/Foundation/threading.h"
 #include "Core/Foundation/context.h"
@@ -8,6 +7,9 @@
 #include "Core/Engine/memory.h"
 #include "Core/Engine/scene.h"
 #include "Core/Engine/job_system.h"
+#include "Core/Engine/engine_settings.h"
+#include "Core/Engine/Platform/window.h"
+#include "Core/Engine/Platform/Win32/Win32.h"
 #include "Core/Engine/asset_streaming.h"
 #include "Core/Engine/asset_server.h"
 
@@ -15,6 +17,8 @@
 #include "Core/Engine/Render/renderer.h"
 #include "Core/Engine/Render/misc.h"
 
+#include "Core/Engine/Vendor/DirectXTK/Mouse.h"
+#include "Core/Engine/Vendor/DirectXTK/Keyboard.h"
 
 #include "Core/Engine/Vendor/imgui/imgui.h"
 #include "Core/Engine/Vendor/imgui/imgui_impl_win32.h"
@@ -22,169 +26,21 @@
 
 #include "Core/Engine/Shaders/interlop.hlsli"
 
-#include "Core/Engine/Vendor/DirectXTK/Mouse.h"
-#include "Core/Engine/Vendor/DirectXTK/Keyboard.h"
-
 #include "Core/Vendor/LivePP/API/x64/LPP_API_x64_CPP.h"
 
-extern IMGUI_IMPL_API LRESULT
-ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
-
-Window*      g_MainWindow  = nullptr;
-
-// TODO(bshihabi): Move these elsewhere or into a single struct
-static bool g_EnableFullscreen             = false;
-static bool g_EnableValidationLayers       = false;
-static bool g_EnableGpuValidation          = false;
-static bool g_EnableRtValidation           = false;
-static bool g_EnableDevelopmentStablePower = false;
-
-LRESULT CALLBACK
-window_proc(HWND window, UINT msg, WPARAM wparam, LPARAM lparam) 
-{
-  if (ImGui_ImplWin32_WndProcHandler(window, msg, wparam, lparam))
-    return true;
-
-  LRESULT res = 0;
-  switch (msg)
-  {
-    case WM_SIZE:
-    {
-      if (g_MainWindow != nullptr)
-      {
-        g_MainWindow->needs_resize = true;
-      }
-    } break;
-    case WM_DESTROY:
-    {
-      PostQuitMessage(0);
-    } break;
-    case WM_CLOSE:
-    {
-      PostQuitMessage(0);
-    } break;
-    case WM_ACTIVATEAPP:
-    {
-      DirectX::Keyboard::ProcessMessage(msg, wparam, lparam);
-      DirectX::Mouse::ProcessMessage(msg, wparam, lparam);
-    } break;
-    case WM_ACTIVATE:
-    case WM_INPUT:
-    case WM_MOUSEMOVE:
-    case WM_LBUTTONDOWN:
-    case WM_LBUTTONUP:
-    case WM_RBUTTONDOWN:
-    case WM_RBUTTONUP:
-    case WM_MBUTTONDOWN:
-    case WM_MBUTTONUP:
-    case WM_MOUSEWHEEL:
-    case WM_XBUTTONDOWN:
-    case WM_XBUTTONUP:
-    case WM_MOUSEHOVER:
-    {
-      DirectX::Mouse::ProcessMessage(msg, wparam, lparam);
-    } break;
-    case WM_KEYDOWN:
-    case WM_KEYUP:
-    case WM_SYSKEYUP:
-    {
-      DirectX::Keyboard::ProcessMessage(msg, wparam, lparam);
-    } break;
-    case WM_SYSKEYDOWN:
-    {
-      DirectX::Keyboard::ProcessMessage(msg, wparam, lparam);
-    } break;
-    case WM_MOUSEACTIVATE:
-    {
-      // When you click activate the window, we want Mouse to ignore it.
-      return MA_ACTIVATEANDEAT;
-    }
-    default:
-    {
-      res = DefWindowProcW(window, msg, wparam, lparam);
-    } break;
-  }
-
-  return res;
-}
-
-static constexpr const wchar_t* CLASS_NAME = L"AthenaWindowClass";
-static constexpr const wchar_t* WINDOW_NAME = L"Athena";
-
-static constexpr u64 INCREMENT_AMOUNT = 10000;
-
 static void
-application_entry(HINSTANCE instance, int show_code)
+application_entry(Win32 win32)
 {
-//  SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  u32 gpu_flags = get_gpu_device_flags();
 
-  HICON icon = LoadIconA(instance, MAKEINTRESOURCEA(1));
-
-  WNDCLASSEXW wc = {};
-  wc.cbSize = sizeof(wc);
-  wc.style = CS_HREDRAW | CS_VREDRAW | CS_OWNDC;
-  wc.lpfnWndProc = &window_proc;
-  wc.hInstance = instance;
-  wc.lpszClassName = CLASS_NAME;
-  wc.hIcon = icon;
-
-  RegisterClassExW(&wc);
-
-  RECT window_rect = {0, 0, 1920, 1080};
-
-  DWORD dw_style = g_EnableFullscreen ? WS_POPUP : WS_OVERLAPPEDWINDOW;
-
-  AdjustWindowRect(&window_rect, dw_style, 0);
-
-  HWND window = CreateWindowExW(
-    0,
-    wc.lpszClassName,
-    WINDOW_NAME,
-    dw_style | WS_VISIBLE,
-    CW_USEDEFAULT,
-    CW_USEDEFAULT,
-    window_rect.right - window_rect.left,
-    window_rect.bottom - window_rect.top,
-    0,
-    0,
-    instance,
-    0
-  );
-  ASSERT(window != nullptr);
-  ShowWindow(window, show_code);
-  UpdateWindow(window);
-
-  u32 gpu_flags = 0;
-  if (g_EnableValidationLayers)
-  {
-    gpu_flags |= kGpuFlagsEnableValidationLayers;
-  }
-
-  if (g_EnableGpuValidation)
-  {
-    gpu_flags |= kGpuFlagsEnableGpuValidation;
-  }
-
-  if (g_EnableRtValidation)
-  {
-    gpu_flags |= kGpuFlagsEnableRtValidation;
-  }
-
-  if (g_EnableDevelopmentStablePower)
-  {
-    gpu_flags |= kGpuFlagsEnableDevelopmentStablePower;
-  }
+  Window* window = HEAP_ALLOC(Window, g_InitHeap, 1);
+  init_window(window, win32, 1920, 1080, g_EngineSettings.fullscreen);
 
   init_gpu_device(window, gpu_flags);
   defer { destroy_gpu_device(); };
 
-  // init_asset_loader();
-  // defer { destroy_asset_loader(); };
-
-  g_MainWindow = HEAP_ALLOC(Window, g_InitHeap, 1);
-
-  g_MainWindow->swap_chain = init_swap_chain(window, g_GpuDevice);
-  defer { destroy_swap_chain(&g_MainWindow->swap_chain); };
+  window->swap_chain = init_swap_chain(window, g_GpuDevice);
+  defer { destroy_swap_chain(&window->swap_chain); };
 
   Result<void, SocketErr> res = init_asset_server("127.0.0.1", 8000);
   if (!res)
@@ -196,7 +52,7 @@ application_entry(HINSTANCE instance, int show_code)
   init_shader_manager(g_GpuDevice);
   defer { destroy_shader_manager(); };
 
-  init_renderer(g_GpuDevice, &g_MainWindow->swap_chain, window);
+  init_renderer(g_GpuDevice, &window->swap_chain, window);
   defer { destroy_renderer(); };
 
   init_asset_registry();
@@ -212,7 +68,7 @@ application_entry(HINSTANCE instance, int show_code)
 
   DirectX::Keyboard d3d12_keyboard;
   DirectX::Mouse d3d12_mouse;
-  d3d12_mouse.SetWindow(window);
+  d3d12_mouse.SetWindow(window->win32_hwnd);
 
   lpp::LppSynchronizedAgent lpp_agent = lpp::LppCreateSynchronizedAgent(nullptr, L"Code/Core/Vendor/LivePP");
 
@@ -256,7 +112,7 @@ application_entry(HINSTANCE instance, int show_code)
 
         lpp_agent.Reload(lpp::LPP_RELOAD_BEHAVIOUR_WAIT_UNTIL_CHANGES_ARE_APPLIED);
 
-        renderer_on_resize(&g_MainWindow->swap_chain);
+        renderer_on_resize(&window->swap_chain);
 
         dbgln("Live++ Hot Reloaded Successfully!");
 
@@ -273,9 +129,9 @@ application_entry(HINSTANCE instance, int show_code)
     if (g_FrameId == 32)
     {
       sponza_load_start_timestamp = begin_cpu_profiler_timestamp();
-      // sponza_model = kick_model_load(ASSET_ID("Assets/Source/sponza/Sponza.gltf"));
+      sponza_model = kick_model_load(ASSET_ID("Assets/Source/sponza/Sponza.gltf"));
       // sponza_model = kick_model_load(ASSET_ID("Assets/Source/sponza_intel/sponza.gltf"));
-      sponza_model = kick_model_load(ASSET_ID("Assets/Source/Bistro/BistroExterior.fbx"));
+      // sponza_model = kick_model_load(ASSET_ID("Assets/Source/Bistro/BistroExterior.fbx"));
     }
 
 
@@ -299,14 +155,14 @@ application_entry(HINSTANCE instance, int show_code)
 
     reset_frame_heap();
 
-    if (g_MainWindow->needs_resize)
+    if (window->needs_resize)
     {
-      swap_chain_resize(&g_MainWindow->swap_chain, window, g_GpuDevice);
-      renderer_on_resize(&g_MainWindow->swap_chain);
-      g_MainWindow->needs_resize = false;
+      swap_chain_resize(&window->swap_chain, window, g_GpuDevice);
+      renderer_on_resize(&window->swap_chain);
+      window->needs_resize = false;
     }
 
-    swap_chain_wait_latency(&g_MainWindow->swap_chain);
+    swap_chain_wait_latency(&window->swap_chain);
 
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
@@ -315,7 +171,7 @@ application_entry(HINSTANCE instance, int show_code)
 
     u64 effective_cpu_start_time = begin_cpu_profiler_timestamp();
 
-    GpuTexture* back_buffer = swap_chain_acquire(&g_MainWindow->swap_chain);
+    GpuTexture* back_buffer = swap_chain_acquire(&window->swap_chain);
 
     MSG message;
     while (PeekMessageW(&message, 0, 0, 0, PM_REMOVE))
@@ -346,7 +202,7 @@ application_entry(HINSTANCE instance, int show_code)
     }
     else if (mouse.positionMode == DirectX::Mouse::MODE_ABSOLUTE)
     {
-      Vec2 pos = Vec2(f32(mouse.x), f32(mouse.y)) / Vec2((f32)g_MainWindow->swap_chain.width, (f32)g_MainWindow->swap_chain.height);
+      Vec2 pos = Vec2(f32(mouse.x), f32(mouse.y)) / Vec2((f32)window->swap_chain.width, (f32)window->swap_chain.height);
       g_Renderer.settings.mouse_pos = pos;
     }
     d3d12_mouse.SetMode(mouse.rightButton ? DirectX::Mouse::MODE_RELATIVE : DirectX::Mouse::MODE_ABSOLUTE);
@@ -391,11 +247,11 @@ application_entry(HINSTANCE instance, int show_code)
     if (done)
       break;
 
-    ViewCtx* main_view = submit_scene(&g_MainWindow->swap_chain, back_buffer);
+    ViewCtx* main_view = submit_scene(&window->swap_chain, back_buffer);
     render_view_ctx(main_view);
     g_CpuEffectiveTime = end_cpu_profiler_timestamp(effective_cpu_start_time);
 
-    swap_chain_submit(&g_MainWindow->swap_chain, g_GpuDevice, back_buffer);
+    swap_chain_submit(&window->swap_chain, g_GpuDevice, back_buffer);
     g_FrameId++;
   }
 
@@ -411,32 +267,7 @@ WinMain(HINSTANCE instance, HINSTANCE prev_instance, PSTR cmdline, int show_code
   UNREFERENCED_PARAMETER(cmdline);
   UNREFERENCED_PARAMETER(prev_instance);
 
-  u32    argc = __argc;
-  char** argv = __argv; // CommandLineToArgvW(cmdline, &argc);
-  for (u32 iopt = 1; iopt < argc; iopt++)
-  {
-    if (_stricmp(argv[iopt], "-fullscreen") == 0)
-    {
-      g_EnableFullscreen = true;
-    }
-    else if (_stricmp(argv[iopt], "-d3ddebug") == 0)
-    {
-      g_EnableValidationLayers = true;
-    }
-    else if (_stricmp(argv[iopt], "-gpu_validation") == 0)
-    {
-      g_EnableGpuValidation = true;
-    }
-    else if (_stricmp(argv[iopt], "-rt_validation") == 0)
-    {
-      g_EnableRtValidation = true;
-    }
-    else if (_stricmp(argv[iopt], "-development_stable_power") == 0)
-    {
-      g_EnableDevelopmentStablePower = true;
-    }
-  }
-
+  init_engine_settings(__argc, (const char**)__argv);
   set_current_thread_name(L"Athena Main");
 
   profiler::init();
@@ -446,7 +277,11 @@ WinMain(HINSTANCE instance, HINSTANCE prev_instance, PSTR cmdline, int show_code
 
   init_thread_context();
 
-  application_entry(instance, show_code);
+  Win32 win32;
+  win32.hinstance = instance;
+  win32.show_code = show_code;
+
+  application_entry(win32);
 
   return 0;
 }

@@ -126,6 +126,15 @@ enum GpuFormat : u8
   kGpuFormatSamplerFeedbackMipRegion = 190,
 };
 
+struct GpuTextureCopyableFootprint
+{
+  u64 offset                = 0;
+  u64 row_count             = 0;
+  u64 row_byte_count        = 0;
+  u64 row_padded_byte_count = 0;
+  u64 total_size            = 0;
+};
+
 inline s16
 f32_to_snorm16(f32 v)
 {
