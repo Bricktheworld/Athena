@@ -15,5 +15,5 @@ struct AssetServer
 };
 
 Result<void, SocketErr> init_asset_server(const char* addr, u16 port);
-void asset_server_update();
+bool asset_server_update();
 void destroy_asset_server();

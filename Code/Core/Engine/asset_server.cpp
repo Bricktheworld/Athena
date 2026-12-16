@@ -58,9 +58,14 @@ init_asset_server(const char* addr, u16 port)
   return Ok();
 }
 
-void
+bool
 asset_server_update()
 {
+  if (!g_AssetServer)
+  {
+    return false;
+  }
+
   defer {
     if (g_AssetServer->packet_type == kPacketTypeUnknown && g_AssetServer->buf)
     {
@@ -76,13 +81,13 @@ asset_server_update()
     if (!res)
     {
       dbgln("Asset server update failed: %s", res.error());
-      return;
+      return false;
     }
 
     u64 packet_len = res.value();
     if (packet_len == 0)
     {
-      return;
+      return false;
     }
 
     g_AssetServer->dst_size -= packet_len;
@@ -101,7 +106,7 @@ asset_server_update()
         if (metadata->magic_number != kPacketMagicNumber)
         {
           dbgln("Received unknown/corrupted packet with invalid magic number 0x%x discarding\n", metadata->magic_number);
-          return;
+          return false;
         }
 
         g_AssetServer->buf         = HEAP_ALLOC_ALIGNED(GLOBAL_HEAP, metadata->length, alignof(u64));
@@ -129,6 +134,8 @@ asset_server_update()
       } break;
     }
   }
+
+  return true;
 }
 
 void

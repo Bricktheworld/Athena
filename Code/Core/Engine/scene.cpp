@@ -238,7 +238,6 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
 
   const StructuredBuffer<SceneObjGpu>& scene_obj_buffer = g_RenderHandlerState.buffers.scene_obj_buffer;
   const StructuredBuffer<RtObjGpu>&    rt_obj_buffer    = g_RenderHandlerState.buffers.rt_obj_buffer;
-  const GpuBuffer&                     upload_buffer           = g_RenderHandlerState.buffers.upload_buffer.buffer;
 
   auto fill_scene_obj_gpu = [](SceneObjGpu* dst, SceneObj* src) -> bool
   {
@@ -340,7 +339,7 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
       {
         GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
         memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-        gpu_copy_buffer(&g_RenderHandlerState.cmd_list, scene_obj_buffer.buffer, sizeof(SceneObjGpu) * obj->gpu_id, upload_buffer, upload_alloc.gpu_offset, sizeof(obj_gpu));
+        gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, scene_obj_buffer.buffer, sizeof(SceneObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
       }
 
     }
@@ -352,7 +351,7 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
 
       GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
       memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-      gpu_copy_buffer(&g_RenderHandlerState.cmd_list, rt_obj_buffer.buffer, sizeof(RtObjGpu) * obj->gpu_id, upload_buffer, upload_alloc.gpu_offset, sizeof(obj_gpu));
+      gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, rt_obj_buffer.buffer, sizeof(RtObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
     }
   }
 
@@ -380,7 +379,7 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
       {
         GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
         memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-        gpu_copy_buffer(&g_RenderHandlerState.cmd_list, scene_obj_buffer.buffer, sizeof(SceneObjGpu) * obj->gpu_id, upload_buffer, upload_alloc.gpu_offset, sizeof(obj_gpu));
+        gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, scene_obj_buffer.buffer, sizeof(SceneObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
       }
     }
 
@@ -391,7 +390,7 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
 
       GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
       memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-      gpu_copy_buffer(&g_RenderHandlerState.cmd_list, rt_obj_buffer.buffer, sizeof(RtObjGpu) * obj->gpu_id, upload_buffer, upload_alloc.gpu_offset, sizeof(obj_gpu));
+      gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, rt_obj_buffer.buffer, sizeof(RtObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
     }
   }
 }

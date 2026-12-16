@@ -32,6 +32,7 @@ template <typename T>
 struct AssetHandle
 {
   AssetId m_Id  = kNullAssetId;
+  u32     __pad__;
   T*      m_Ptr = nullptr;
 
   bool is_valid() const

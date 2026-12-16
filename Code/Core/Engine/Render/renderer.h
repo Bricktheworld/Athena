@@ -433,6 +433,7 @@ struct GpuStagingAllocation
   u64 gpu_offset = 0;
 };
 GpuStagingAllocation gpu_alloc_staging_bytes(CmdList* cmd, u32 size, u32 alignment = 1);
+void gpu_copy_staging_bytes(CmdList* cmd, const GpuBuffer& dst, u64 dst_offset, GpuStagingAllocation alloc, u32 size);
 
 template <typename T>
 struct GpuInitGrvHelper;

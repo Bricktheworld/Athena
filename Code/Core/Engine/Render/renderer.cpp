@@ -955,6 +955,13 @@ gpu_alloc_staging_bytes(CmdList* cmd, u32 size, u32 alignment)
 }
 
 void
+gpu_copy_staging_bytes(CmdList* cmd, const GpuBuffer& dst, u64 dst_offset, GpuStagingAllocation alloc, u32 size)
+{
+  const GpuRingBuffer* upload_buffer = &g_RenderHandlerState.buffers.upload_buffer;
+  gpu_copy_buffer(cmd, dst, dst_offset, upload_buffer->buffer, alloc.gpu_offset, size);
+}
+
+void
 gpu_clear_buffer_u32(CmdList* cmd, RWStructuredBufferPtr<u32> dst, u32 count, u32 offset, u32 value)
 {
   ClearStructuredBufferSrt srt;

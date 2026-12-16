@@ -9,13 +9,14 @@ EngineSettings g_EngineSettings;
 static bool
 handle_cmdline_arg(const char* arg)
 {
-#define DEFINE_ENGINE_SETTING_BOOL(name) if (_stricmp(arg, #name) == 0) { g_EngineSettings.name = true; return true; }
+#define DEFINE_ENGINE_SETTING_BOOL(name) if (_stricmp(arg, "-" #name) == 0) { g_EngineSettings.name = true; return true; }
 
   DEFINE_ENGINE_SETTING_BOOL(fullscreen);
   DEFINE_ENGINE_SETTING_BOOL(gpu_d3ddebug);
   DEFINE_ENGINE_SETTING_BOOL(gpu_rt_validation);
   DEFINE_ENGINE_SETTING_BOOL(gpu_stable_power);
   DEFINE_ENGINE_SETTING_BOOL(http_asset_server);
+  DEFINE_ENGINE_SETTING_BOOL(live_plus_plus);
 
   return false;
 }
@@ -28,9 +29,9 @@ init_engine_settings(u32 argc, const char** argv)
   // Skip the first argument (executable name)
   for (u32 iarg = 1; iarg < argc; iarg++)
   {
-    if (handle_cmdline_arg(argv[iarg]))
+    if (!handle_cmdline_arg(argv[iarg]))
     {
-      break;
+      dbgln("Unknown commandline arg %s", argv[iarg]);
     }
   }
 

@@ -10,6 +10,7 @@ struct EngineSettings
   bool gpu_stable_power;
 
   bool http_asset_server;
+  bool live_plus_plus;
 };
 
 extern EngineSettings g_EngineSettings;

@@ -319,6 +319,14 @@ struct SceneObjGpu
   u32  start_index;
 };
 
+struct ModelSubsetGpu
+{
+  u32  mat_id;
+  u32  index_count;
+  u32  index_start;
+  u32  vertex_start;
+};
+
 struct RtObjGpu
 {
   Mat4 obj_to_world;
