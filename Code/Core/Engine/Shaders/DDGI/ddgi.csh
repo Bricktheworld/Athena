@@ -326,11 +326,15 @@ void CS_RtDiffuseGiTraceRays(
 
   if (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
   {
-    VertexUncompressed vert      = get_traced_vertex(query);
-    uint               gpu_id    = query.CommittedInstanceID();
-    SceneObjGpu        scene_obj = g_SceneObjs[gpu_id];
-    MaterialGpu        material  = g_Materials[scene_obj.mat_id];
-    float3             diffuse   = 0.9;
+    VertexUncompressed   vert         = get_traced_vertex(query);
+    uint                 gpu_id       = query.CommittedInstanceID();
+
+    ModelRtSubsetInstGpu rt_inst      = g_RtSubsetInsts[gpu_id];
+    ModelInstGpu         model_inst   = g_ModelInsts   [rt_inst.subset_id];
+    ModelSubsetGpu       model_subset = g_ModelSubsets [rt_inst.model_inst_id];
+
+    MaterialGpu          material     = g_Materials[model_subset.mat_id];
+    float3               diffuse      = 0.9;
     if (material.diffuse != 0)
     {
       Texture2D<float4> diffuse_tex = DEREF(material.diffuse);

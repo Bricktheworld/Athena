@@ -53,8 +53,9 @@ application_entry(Win32 win32)
   directional_light->sky_diffuse     = Vec3(0.529, 0.807, 0.921);
   directional_light->sky_illuminance = 20000;
 
-  u64  sponza_load_start_timestamp = begin_cpu_profiler_timestamp();
-  ModelHandle sponza_model         = kick_model_load(ASSET_ID("Assets/Source/sponza/Sponza.gltf"));
+  u64 sponza_load_start_timestamp  = begin_cpu_profiler_timestamp();
+  ModelHandle     sponza_model     = kick_model_load(ASSET_ID("Assets/Source/sponza/Sponza.gltf"));
+  ModelInstHandle sponza           = alloc_model_inst(sponza_model, 0);
   bool        is_model_loaded      = false;
   bool done = false;
   while (!done)
@@ -65,14 +66,6 @@ application_entry(Win32 win32)
       is_model_loaded = true;
       f64 sponza_load_time_ms = end_cpu_profiler_timestamp(sponza_load_start_timestamp);
       dbgln("Loaded sponza in %f ms!", sponza_load_time_ms);
-
-
-      for (u32 isubset = 0; isubset < sponza_model->subsets.size; isubset++)
-      {
-        SceneObjHandle handle = init_render_scene_obj(sponza_model, isubset);
-        dbgln("Allocated subset %u at ID %u", isubset, handle.id);
-        (void)handle;
-      }
     }
 
     auto keyboard = d3d12_keyboard.GetState();

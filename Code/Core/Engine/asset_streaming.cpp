@@ -149,6 +149,9 @@ struct ModelRegistry
 {
   // TODO(bshihabi): Use TLSF allocator here (or page allocator)
   LinearAllocator                       allocator;
+  BitAllocator                          gpu_subset_slot_allocator;
+  GpuBuffer                             gpu_subset_buffer;
+  GpuDescriptor                         gpu_subset_grv;
   SpinLocked<HashTable<AssetId, Model>> asset_map;
 };
 
@@ -193,8 +196,23 @@ init_model_registry(void)
   void*  model_manager_mem = HEAP_ALLOC_ALIGNED(g_InitHeap, kModelManagerSize, 16);
 
   ModelRegistry ret;
-  ret.allocator  = init_linear_allocator(model_manager_mem, kModelManagerSize);
-  ret.asset_map  = init_hash_table<AssetId, Model>(g_InitHeap, kMaxAssets);
+  ret.allocator         = init_linear_allocator(model_manager_mem, kModelManagerSize);
+  ret.asset_map         = init_hash_table<AssetId, Model>(g_InitHeap, kMaxAssets);
+
+  GpuBufferDesc desc = {0};
+  desc.size = sizeof(ModelSubsetGpu) * kMaxModelSubsets;
+  ret.gpu_subset_buffer         = alloc_gpu_buffer_no_heap(g_GpuDevice, desc, kGpuHeapVRAMCpuToGpu, "Model Subset Buffer");
+  ret.gpu_subset_grv            = alloc_table_descriptor(g_DescriptorCbvSrvUavPool, kGrvTemporalCount * kBackBufferCount + kModelSubsetBufferSlot);
+  ret.gpu_subset_slot_allocator = init_bit_allocator(g_InitHeap, kMaxModelSubsets);
+
+  GpuBufferSrvDesc srv_desc;
+  srv_desc.first_element = 0;
+  srv_desc.num_elements  = kMaxModelSubsets;
+  srv_desc.stride        = sizeof(ModelSubsetGpu);
+  srv_desc.format        = kGpuFormatUnknown;
+  srv_desc.is_raw        = false;
+  init_buffer_srv(&ret.gpu_subset_grv, &ret.gpu_subset_buffer, srv_desc);
+
   return ret;
 }
 
@@ -657,9 +675,31 @@ process_model_dep_request(AssetStreamer* streamer, AssetDependencyCmdHeader head
       }
 
       // Patch all of the material gpu IDs
+      ModelSubsetGpu* gpu_subset_buffer = (ModelSubsetGpu*)unwrap(g_AssetRegistry->model_registry.gpu_subset_buffer.mapped);
       for (u32 isubset = 0; isubset < model->subsets.size; isubset++)
       {
-        model->subsets[isubset].mat_gpu_id = model->materials[isubset]->gpu_id;
+        ModelSubset* subset = &model->subsets[isubset];
+        subset->mat_gpu_id  = model->materials[isubset]->gpu_id;
+
+        for (u32 ilod = 0; ilod < subset->lods.size; ilod++)
+        {
+          ModelSubsetLod* src_subset = &subset->lods[ilod];
+          Option<u32>     gpu_id     = bit_alloc(&g_AssetRegistry->model_registry.gpu_subset_slot_allocator);
+          ASSERT_MSG_FATAL(gpu_id, "Not enough model subsets! Please bump kMaxModelSubsets");
+          if (gpu_id)
+          {
+            ModelSubsetGpu* gpu_subset = gpu_subset_buffer + unwrap(gpu_id);
+            gpu_subset->index_count    = src_subset->index_count;
+            gpu_subset->index_start    = src_subset->index_start;
+            gpu_subset->vertex_start   = src_subset->vertex_start;
+            gpu_subset->mat_id         = subset->mat_gpu_id;
+
+            gpu_subset->center         = subset->center;
+            gpu_subset->radius         = subset->radius;
+
+            src_subset->gpu_id         = unwrap(gpu_id);
+          }
+        }
       }
 
       // The asset is now ready

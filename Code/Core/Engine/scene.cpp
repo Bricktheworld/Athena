@@ -11,13 +11,12 @@
 
 struct Scene
 {
-  SceneObj*          scene_objs         = nullptr;
-  SceneObj*          dynamic_scene_objs = nullptr;
-  SceneObj*          static_scene_objs  = nullptr;
+  ModelInst*         model_insts        = nullptr;
+  LightInst*         light_insts        = nullptr;
 
-  BitAllocator       dynamic_scene_obj_allocator;
-  BitAllocator       static_scene_obj_allocator;
-  BitAllocator       gpu_scene_obj_allocator;
+  BitAllocator       model_inst_allocator;
+  BitAllocator       light_inst_allocator;
+  BitAllocator       gpu_rt_instance_allocator;
 
   Camera             camera;
   DirectionalLight   directional_light;
@@ -28,178 +27,69 @@ static Scene* g_Scene = nullptr;
 void
 init_scene()
 {
-  g_Scene = HEAP_ALLOC(Scene, g_InitHeap, 1);
-  g_Scene->scene_objs         = HEAP_ALLOC(SceneObj, g_InitHeap, kMaxSceneObjs);
-  zero_memory(g_Scene->scene_objs, kMaxSceneObjs * sizeof(SceneObj));
+  g_Scene                              = HEAP_ALLOC(Scene, g_InitHeap, 1);
+  g_Scene->model_insts                 = HEAP_ALLOC(ModelInst, g_InitHeap, kMaxModelInsts);
+  g_Scene->light_insts                 = HEAP_ALLOC(LightInst, g_InitHeap, kMaxLightInsts);
 
-  g_Scene->dynamic_scene_objs          = g_Scene->scene_objs;
-  g_Scene->static_scene_objs           = g_Scene->scene_objs + kMaxDynamicSceneObjs;
+  zero_memory(g_Scene->model_insts, kMaxModelInsts * sizeof(ModelInst));
+  zero_memory(g_Scene->light_insts, kMaxLightInsts * sizeof(LightInst));
 
-  g_Scene->dynamic_scene_obj_allocator = init_bit_allocator(g_InitHeap, kMaxDynamicSceneObjs);
-  g_Scene->static_scene_obj_allocator  = init_bit_allocator(g_InitHeap, kMaxStaticSceneObjs);
-  g_Scene->gpu_scene_obj_allocator     = init_bit_allocator(g_InitHeap, kMaxSceneObjs);
+  g_Scene->gpu_rt_instance_allocator   = init_bit_allocator(g_InitHeap, kMaxModelDraws);
+  g_Scene->model_inst_allocator        = init_bit_allocator(g_InitHeap, kMaxModelDraws);
+  g_Scene->light_inst_allocator        = init_bit_allocator(g_InitHeap, kMaxModelDraws);
 }
 
-SceneObjHandle
-alloc_scene_obj(u32 flags)
+ModelInstHandle
+alloc_model_inst(ModelHandle model, u32 flags)
 {
-  u32            scene_obj_id = 0;
-  SceneObj*      obj          = nullptr;
-  if (flags & kSceneObjDynamic)
+  Option<u32> id = bit_alloc(&g_Scene->model_inst_allocator);
+  ASSERT_MSG_FATAL(id, "Too many model insts allocated %u! Bump kMaxModelInsts", kMaxModelInsts);
+
+  if (id)
   {
-    Option<u32> id = bit_alloc(&g_Scene->dynamic_scene_obj_allocator);
-    ASSERT_MSG_FATAL(id, "Too many dynamic scene objects allocated %u! Bump kMaxDynamicSceneObjs", kMaxDynamicSceneObjs);
+    u32        model_inst_id = unwrap(id);
+    ModelInst* model_inst    = g_Scene->model_insts + model_inst_id;
 
-    if (!id)
-    {
-      return kNullSceneObj;
-    }
-
-    scene_obj_id   = unwrap(id);
-    obj            = g_Scene->dynamic_scene_objs + scene_obj_id;
-  }
-  else
-  {
-    Option<u32> id = bit_alloc(&g_Scene->static_scene_obj_allocator);
-    ASSERT_MSG_FATAL(id, "Too many static scene objects allocated %u! Bump kMaxStaticSceneObjs", kMaxStaticSceneObjs);
-
-    if (!id)
-    {
-      return kNullSceneObj;
-    }
-
-    scene_obj_id   = unwrap(id);
-    obj            = g_Scene->static_scene_objs  + scene_obj_id;
+    model_inst->obj_to_world      = Mat4();
+    model_inst->prev_obj_to_world = Mat4();
+    model_inst->model             = model;
+    model_inst->flags             = flags | ModelInst::kDirty;
+    model_inst->generation++;
+    return ModelInstHandle{ .id = model_inst_id, .generation = model_inst->generation };
   }
 
-  if (obj)
-  {
-    obj->generation++;
-    obj->flags                = flags;
-    obj->obj_to_world         = Mat4();
-    obj->prev_obj_to_world    = Mat4();
-    obj->gpu_id               = 0xFFFFFFFF;
-    obj->needs_gpu_upload     = false;
-    obj->needs_rt_upload      = false;
-    obj->needs_instance_data_gpu_upload = false;
+  return { 0 };
+}
 
-    if (obj->flags & kSceneObjRender)
+const ModelInst*
+resolve_model_inst(ModelInstHandle handle)
+{
+  if (handle.id)
+  {
+    if (handle.id < g_Scene->model_inst_allocator.capacity)
     {
-      Option<u32> gpu_id = bit_alloc(&g_Scene->gpu_scene_obj_allocator);
-      ASSERT_MSG_FATAL(gpu_id, "Too many gpu scene objects allocated %u!", g_Scene->gpu_scene_obj_allocator.capacity);
-      if (gpu_id)
+      const ModelInst* model_inst = g_Scene->model_insts + handle.id;
+      if (handle.generation == model_inst->generation)
       {
-        obj->gpu_id           = unwrap(gpu_id);
-        obj->needs_gpu_upload = true;
-        obj->needs_rt_upload  = true;
-        obj->needs_instance_data_gpu_upload = false;
+        return model_inst;
       }
     }
-
-    return { 
-      .id         = scene_obj_id,
-      .generation = obj->generation,
-      .flags      = obj->flags
-    };
   }
 
-  return kNullSceneObj;
+  return nullptr;
 }
 
-static SceneObj*
-get_scene_obj_common(SceneObjHandle handle)
+ModelInst* 
+resolve_model_inst_mutable(ModelInstHandle handle)
 {
-  SceneObj* scene_obj = nullptr;
-  if (handle.flags & kSceneObjDynamic)
+  if (const ModelInst* model_inst = resolve_model_inst(handle))
   {
-    scene_obj = g_Scene->dynamic_scene_objs + handle.id;
-  }
-  else
-  {
-    scene_obj = g_Scene->static_scene_objs  + handle.id;
+    ModelInst* model_inst_mut = (ModelInst*)model_inst;
+    model_inst_mut->flags |= ModelInst::kDirty;
+    return model_inst_mut;
   }
 
-  // Generation doesn't match
-  if (scene_obj && scene_obj->generation != handle.generation)
-  {
-    return nullptr;
-  }
-
-  return scene_obj;
-}
-
-SceneObjHandle 
-init_render_scene_obj(ModelHandle model, u32 subset, u32 flags)
-{
-  flags |= kSceneObjRender;
-  SceneObjHandle ret = alloc_scene_obj(flags);
-
-  SceneObj*      obj = get_scene_obj_common(ret);
-  obj->model         = model;
-  obj->subset_id     = subset;
-  obj->mat_id        = model->materials[subset]->gpu_id;
-  obj->needs_instance_data_gpu_upload = true;
-  obj->needs_gpu_upload               = true;
-  obj->needs_rt_upload                = true;
-
-  return ret;
-}
-
-Option<const SceneObj*> 
-get_scene_obj(SceneObjHandle handle)
-{
-  SceneObj* obj = get_scene_obj_common(handle);
-  if (obj == nullptr)
-  {
-    return None;
-  }
-
-  return obj;
-}
-
-Option<SceneObj*>
-get_mutable_scene_obj(SceneObjHandle handle)
-{
-  SceneObj* obj = get_scene_obj_common(handle);
-
-  bool is_dynamic = obj->flags & kSceneObjDynamic;
-
-  ASSERT_MSG_FATAL(is_dynamic, "Attempting to mutate a static scene object is not allowed (use kSceneObjDynamic when allocating the scene obj)");
-  if (!is_dynamic)
-  {
-    return None;
-  }
-
-  if (obj == nullptr)
-  {
-    return None;
-  }
-
-  if (obj->flags & kSceneObjRender)
-  {
-    obj->needs_gpu_upload = true;
-    obj->needs_rt_upload  = true;
-  }
-
-  return obj;
-}
-
-void
-dynamic_scene_obj_attach_render_model(SceneObjHandle handle, ModelHandle model, u32 subset)
-{
-  auto res = get_mutable_scene_obj(handle);
-  ASSERT_MSG_FATAL(res, "Scene object handle did not resolve!");
-  if (!res)
-  {
-    return;
-  }
-  
-  SceneObj* obj = unwrap(res);
-  obj->model       = model;
-  obj->subset_id   = subset;
-  obj->needs_instance_data_gpu_upload = true;
-  obj->needs_gpu_upload               = true;
-  obj->needs_rt_upload                = true;
+  return nullptr;
 }
 
 static u32
@@ -236,10 +126,89 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
   UNREFERENCED_PARAMETER(entries);
   UNREFERENCED_PARAMETER(count);
 
-  const StructuredBuffer<SceneObjGpu>& scene_obj_buffer = g_RenderHandlerState.buffers.scene_obj_buffer;
-  const StructuredBuffer<RtObjGpu>&    rt_obj_buffer    = g_RenderHandlerState.buffers.rt_obj_buffer;
+  CmdList* cmd = &g_RenderHandlerState.cmd_list;
 
-  auto fill_scene_obj_gpu = [](SceneObjGpu* dst, SceneObj* src) -> bool
+  const StructuredBuffer<ModelInstGpu>&         model_inst_buffer     = g_RenderHandlerState.buffers.model_inst_buffer;
+  const StructuredBuffer<ModelRtSubsetInstGpu>& rt_subset_inst_buffer = g_RenderHandlerState.buffers.rt_obj_buffer;
+  const StructuredBuffer<ModelDrawGpu>&         model_draw_buffer     = g_RenderHandlerState.buffers.model_draws;
+
+  u32 draw_count    = 0;
+  u32 rt_inst_count = 0;
+  for (u32 iinst = 0; iinst < kMaxModelInsts; iinst++)
+  {
+    if (bit_is_allocated(g_Scene->model_inst_allocator, iinst))
+    {
+      ModelInst*  model_inst = g_Scene->model_insts + iinst;
+      ModelHandle model      = model_inst->model;
+      // Skip the model if not loaded yet
+      if (model.is_loaded())
+      {
+        // Update the instance if needed
+        if (model_inst->flags & ModelInst::kDirty)
+        {
+          model_inst->flags &= ~ModelInst::kDirty;
+
+          ModelInstGpu model_inst_gpu;
+          model_inst_gpu.obj_to_world       = model_inst->obj_to_world;
+          model_inst_gpu.prev_obj_to_world  = model_inst->prev_obj_to_world;
+
+          GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(cmd, sizeof(ModelInstGpu), alignof(ModelInstGpu));
+          memcpy(upload_alloc.cpu_dst, &model_inst_gpu, sizeof(ModelInstGpu));
+          gpu_copy_staging_bytes(cmd, model_inst_buffer.buffer, sizeof(ModelInstGpu) * iinst, upload_alloc, sizeof(ModelInstGpu));
+        }
+
+        // Fill out the model draws
+        for (u32 isubset = 0; isubset < model->subsets.size; isubset++)
+        {
+          const ModelSubset* subset        = &model->subsets[isubset];
+
+          const ViewCtx*     view          = &g_RenderHandlerState.main_view;
+          u32 lod_idx                      = pick_subset_lod(view->camera.world_pos, view->proj, &model->subsets[isubset]);
+          const ModelSubsetLod* subset_lod = &subset->lods[lod_idx];
+
+          u32 subset_id                    = subset_lod->gpu_id;
+          ASSERT_MSG_FATAL(draw_count < kMaxModelDraws, "Too many model draws! Please bump kMaxModelDraws");
+
+          if (draw_count < kMaxModelDraws)
+          {
+            ModelDrawGpu model_draw_gpu;
+            model_draw_gpu.instance_id = iinst;
+            model_draw_gpu.subset_id   = subset_id;
+
+            {
+              GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(cmd, sizeof(ModelDrawGpu), alignof(ModelDrawGpu));
+              memcpy(upload_alloc.cpu_dst, &model_draw_gpu, sizeof(ModelDrawGpu));
+              gpu_copy_staging_bytes(cmd, model_draw_buffer.buffer, sizeof(ModelDrawGpu) * draw_count, upload_alloc, sizeof(ModelDrawGpu));
+            }
+
+            draw_count++;
+          }
+
+          ASSERT_MSG_FATAL(rt_inst_count < kMaxRtInsts, "Too many RT instances! Please bump kMaxRtInsts");
+          if (rt_inst_count < kMaxRtInsts)
+          {
+            const ModelSubsetLod* rt_subset  = &subset->lods[subset->rt_blas_lod];
+            const GpuRtBlas*      rt_blas    = &model->subset_rt_blases[isubset];
+            ModelRtSubsetInstGpu rt_subset_inst_gpu;
+            rt_subset_inst_gpu.blas_addr     = rt_blas->buffer.gpu_addr;
+            rt_subset_inst_gpu.model_inst_id = iinst;
+            rt_subset_inst_gpu.subset_id     = rt_subset->gpu_id;
+
+            {
+              GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(cmd, sizeof(ModelRtSubsetInstGpu), alignof(ModelRtSubsetInstGpu));
+              memcpy(upload_alloc.cpu_dst, &rt_subset_inst_gpu, sizeof(ModelRtSubsetInstGpu));
+              gpu_copy_staging_bytes(cmd, rt_subset_inst_buffer.buffer, sizeof(ModelRtSubsetInstGpu) * rt_inst_count, upload_alloc, sizeof(ModelRtSubsetInstGpu));
+            }
+            rt_inst_count++;
+          }
+        }
+      }
+    }
+  }
+
+  g_RenderHandlerState.model_draw_count = draw_count;
+#if 0
+  auto fill_scene_obj_gpu = [](ModelInstGpu* dst, SceneObj* src) -> bool
   {
     ASSERT_MSG_FATAL(src->gpu_id < kMaxSceneObjs, "Invalid GPU ID 0x%x!", src->gpu_id);
 
@@ -295,14 +264,11 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
     return true;
   };
 
-  auto fill_rt_obj_gpu = [](RtObjGpu* dst, SceneObj* src)
+  auto fill_rt_obj_gpu = [](ModelRtSubsetInstGpu* dst, SceneObj* src)
   {
     // This actually is a nice safeguard because we would never render a 0 index count object anyway even if we did make a draw call for it
-    dst->obj_to_world         = src->obj_to_world; 
-    dst->mat_id               = 0;
-    dst->index_count          = 0;
-    dst->start_index          = 0;
-    dst->start_vertex         = 0;
+    dst->model_inst_id        = src->gpu_id;
+    dst->subset_id            = src->gpu_id;
     dst->blas_addr            = 0;
 
     ModelHandle model         = src->model;
@@ -334,24 +300,24 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
     SceneObj* obj = g_Scene->dynamic_scene_objs + iscene_obj;
     if (obj->needs_gpu_upload)
     {
-      SceneObjGpu obj_gpu;
+      ModelInstGpu obj_gpu;
       if (fill_scene_obj_gpu(&obj_gpu, obj))
       {
         GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
         memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-        gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, scene_obj_buffer.buffer, sizeof(SceneObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
+        gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, model_inst_buffer.buffer, sizeof(ModelInstGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
       }
 
     }
 
     if (obj->needs_rt_upload)
     {
-      RtObjGpu obj_gpu;
+      ModelRtSubsetInstGpu obj_gpu;
       fill_rt_obj_gpu(&obj_gpu, obj);
 
       GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
       memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-      gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, rt_obj_buffer.buffer, sizeof(RtObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
+      gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, rt_subset_inst_buffer.buffer, sizeof(ModelRtSubsetInstGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
     }
   }
 
@@ -374,31 +340,32 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
 
     if (obj->needs_gpu_upload || obj->needs_instance_data_gpu_upload)
     {
-      SceneObjGpu obj_gpu;
+      ModelInstGpu obj_gpu;
       if (fill_scene_obj_gpu(&obj_gpu, obj))
       {
         GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
         memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-        gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, scene_obj_buffer.buffer, sizeof(SceneObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
+        gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, model_inst_buffer.buffer, sizeof(ModelInstGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
       }
     }
 
     if (obj->needs_rt_upload)
     {
-      RtObjGpu obj_gpu;
+      ModelRtSubsetInstGpu obj_gpu;
       fill_rt_obj_gpu(&obj_gpu, obj);
 
       GpuStagingAllocation upload_alloc = gpu_alloc_staging_bytes(&g_RenderHandlerState.cmd_list, sizeof(obj_gpu));
       memcpy(upload_alloc.cpu_dst, &obj_gpu, sizeof(obj_gpu));
-      gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, rt_obj_buffer.buffer, sizeof(RtObjGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
+      gpu_copy_staging_bytes(&g_RenderHandlerState.cmd_list, rt_subset_inst_buffer.buffer, sizeof(ModelRtSubsetInstGpu) * obj->gpu_id, upload_alloc, sizeof(obj_gpu));
     }
   }
+#endif
 }
 
 void
 render_handler_build_tlas(const RenderEntry*, u32)
 {
-  u32 instance_count = g_RenderHandlerState.settings.disable_ray_tracing ? 0 : g_Scene->gpu_scene_obj_allocator.allocated_count;
+  u32 instance_count = g_RenderHandlerState.settings.disable_ray_tracing ? 0 : g_RenderHandlerState.model_draw_count;
 
   // TODO(bshihabi): We really should have a nicer way of handling this
   static u32 s_PrevInstanceCount = UINT32_MAX;
@@ -413,11 +380,11 @@ render_handler_build_tlas(const RenderEntry*, u32)
   gpu_memory_barrier(cmd);
 
   RtBuildTlasSrt srt;
-  srt.scene_obj_count     = kMaxSceneObjs;
+  srt.rt_instance_count   = kMaxRtInsts;
   srt.tlas_instance_descs = tlas_instance_descs;
   gpu_bind_compute_pso(cmd, kCS_RtTlasFillInstances);
   gpu_bind_srt(cmd, srt);
-  gpu_dispatch(cmd, ALIGN_POW2(kMaxSceneObjs, 64) / 64, 1, 1);
+  gpu_dispatch(cmd, ALIGN_POW2(kMaxRtInsts, 64) / 64, 1, 1);
 
   gpu_memory_barrier(cmd);
 
@@ -443,27 +410,4 @@ DirectionalLight*
 get_scene_directional_light()
 {
   return &g_Scene->directional_light;
-}
-
-const SceneObj*
-get_all_scene_objs()
-{
-  return g_Scene->scene_objs;
-}
-
-u32
-get_gpu_scene_obj_count()
-{
-  return g_Scene->gpu_scene_obj_allocator.allocated_count;
-}
-
-BoundingSphere
-get_bounding_sphere(const SceneObj* obj)
-{
-  BoundingSphere ret;
-  Vec4 translation = get_translation(obj->obj_to_world);
-  ret.center = Vec3(translation.x, translation.y, translation.z);
-  ret.radius = get_uniform_scale(obj->obj_to_world);
-
-  return ret;
 }

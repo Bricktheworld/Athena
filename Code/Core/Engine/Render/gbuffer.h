@@ -4,11 +4,13 @@
 
 struct GBufferGenerateMultiDrawArgsEntry
 {
-  u32 phase = 0;
+  u32 phase      = 0;
+  u32 draw_count = 0;
 };
 
 struct GBufferOpaqueEntry
 {
+  u32  draw_count           = 0;
   bool should_clear_targets = false;
 };
 

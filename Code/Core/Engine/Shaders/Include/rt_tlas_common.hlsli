@@ -2,6 +2,6 @@
 
 struct RtBuildTlasSrt
 {
-  u32 scene_obj_count;
+  u32 rt_instance_count;
   RWStructuredBufferPtr<D3D12RaytracingInstanceDesc> tlas_instance_descs;
 };

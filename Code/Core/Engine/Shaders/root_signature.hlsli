@@ -10,13 +10,15 @@
 #define kRenderSettingsSlot 1
 
 // GRV globals
-#define kSceneObjBufferSlot 0
-#define kMaterialBufferSlot 1
-#define kRaytracingAccelerationStructureSlot 2
-#define kRtObjBufferSlot 3
-#define kBlueNoiseUnormSlot 4
-#define kBlueNoiseVec2UnormSlot 5
-#define kBlueNoiseVec3UnormSlot 6
+#define kModelInstBufferSlot 0
+#define kModelDrawBufferSlot 1
+#define kMaterialBufferSlot 2
+#define kModelSubsetBufferSlot 3
+#define kRaytracingAccelerationStructureSlot 4
+#define kRtObjBufferSlot 5
+#define kBlueNoiseUnormSlot 6
+#define kBlueNoiseVec2UnormSlot 7
+#define kBlueNoiseVec3UnormSlot 8
 
 #define kDebugArgsBufferSlot 32
 #define kDebugVertexBufferSlot 33
@@ -83,13 +85,15 @@ ConstantBuffer<MultiDrawIndirectDrawId>   g_MultiDrawIndirect     : register(b3)
 
 ////////////// GRVs //////////////
 
-StructuredBuffer<SceneObjGpu>             g_SceneObjs             : register(t128);
-StructuredBuffer<MaterialGpu>             g_Materials             : register(t129);
-RaytracingAccelerationStructure           g_AccelerationStructure : register(t130);
-StructuredBuffer<RtObjGpu>                g_RtObjs                : register(t131);
-Texture2DArray<float>                     g_BlueNoiseUnorm        : register(t132);
-Texture2DArray<float2>                    g_BlueNoiseVec2Unorm    : register(t133);
-Texture2DArray<float3>                    g_BlueNoiseUnitVec3     : register(t134);
+StructuredBuffer<ModelInstGpu>            g_ModelInsts            : register(t128);
+StructuredBuffer<ModelDrawGpu>            g_ModelDraws            : register(t129);
+StructuredBuffer<MaterialGpu>             g_Materials             : register(t130);
+StructuredBuffer<ModelSubsetGpu>          g_ModelSubsets          : register(t131);
+RaytracingAccelerationStructure           g_AccelerationStructure : register(t132);
+StructuredBuffer<ModelRtSubsetInstGpu>    g_RtSubsetInsts         : register(t133);
+Texture2DArray<float>                     g_BlueNoiseUnorm        : register(t134);
+Texture2DArray<float2>                    g_BlueNoiseVec2Unorm    : register(t135);
+Texture2DArray<float3>                    g_BlueNoiseUnitVec3     : register(t136);
 
 //////////// Temporal ////////////
 ConstantBuffer<ViewportGpu>               g_ViewportBuffer        : register(b112);

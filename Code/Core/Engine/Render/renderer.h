@@ -366,6 +366,8 @@ struct RenderHandlerState
   CmdList        cmd_list;
 
   u32            frame_id;
+  // TODO(bshihabi): Don't do this shit here
+  u32            model_draw_count;
 
   RenderBuffers  buffers = {0};
 };

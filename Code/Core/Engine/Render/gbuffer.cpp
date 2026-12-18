@@ -14,8 +14,7 @@ render_handler_gbuffer_generate_multidraw_args(const RenderEntry* entry, u32)
   auto* params = (GBufferGenerateMultiDrawArgsEntry*)entry->data;
   RenderBuffers* buffers = &g_RenderHandlerState.buffers;
 
-  u32 scene_obj_count = get_gpu_scene_obj_count();
-  if (scene_obj_count == 0)
+  if (g_RenderHandlerState.model_draw_count == 0)
   {
     return;
   }
@@ -28,26 +27,26 @@ render_handler_gbuffer_generate_multidraw_args(const RenderEntry* entry, u32)
   if (params->phase == 0)
   {
     GBufferFillIndirectArgsPhaseOneSrt srt;
-    srt.scene_obj_count     = scene_obj_count;
+    srt.scene_obj_count     = g_RenderHandlerState.model_draw_count;
     srt.scene_obj_occlusion = buffers->occlusion_results;
-    srt.scene_obj_gpu_ids   = buffers->scene_obj_gpu_ids;
+    srt.draw_ids            = buffers->draw_ids;
     srt.multi_draw_args     = buffers->indirect_args;
     gpu_bind_compute_pso(&g_RenderHandlerState.cmd_list, kCS_GBufferFillMultiDrawIndirectArgsPhaseOne);
     gpu_bind_srt(&g_RenderHandlerState.cmd_list, srt);
-    gpu_dispatch(&g_RenderHandlerState.cmd_list, UCEIL_DIV(scene_obj_count, 64), 1, 1);
+    gpu_dispatch(&g_RenderHandlerState.cmd_list, UCEIL_DIV(g_RenderHandlerState.model_draw_count, 64), 1, 1);
     gpu_memory_barrier(&g_RenderHandlerState.cmd_list);
   }
   else
   {
     GBufferFillIndirectArgsPhaseTwoSrt srt;
-    srt.scene_obj_count     = scene_obj_count;
+    srt.scene_obj_count     = g_RenderHandlerState.model_draw_count;
     srt.scene_obj_occlusion = buffers->occlusion_results;
-    srt.scene_obj_gpu_ids   = buffers->scene_obj_gpu_ids;
+    srt.draw_ids            = buffers->draw_ids;
     srt.multi_draw_args     = buffers->indirect_args;
     srt.hzb                 = buffers->gbuffer.hzb;
     gpu_bind_compute_pso(&g_RenderHandlerState.cmd_list, kCS_GBufferFillMultiDrawIndirectArgsPhaseTwo);
     gpu_bind_srt(&g_RenderHandlerState.cmd_list, srt);
-    gpu_dispatch(&g_RenderHandlerState.cmd_list, UCEIL_DIV(scene_obj_count, 64), 1, 1);
+    gpu_dispatch(&g_RenderHandlerState.cmd_list, UCEIL_DIV(g_RenderHandlerState.model_draw_count, 64), 1, 1);
     gpu_memory_barrier(&g_RenderHandlerState.cmd_list);
   }
 }
@@ -58,8 +57,7 @@ render_handler_gbuffer_opaque(const RenderEntry* entry, u32)
   auto* params = (GBufferOpaqueEntry*)entry->data;
   RenderBuffers* buffers = &g_RenderHandlerState.buffers;
 
-  u32 scene_obj_count = get_gpu_scene_obj_count();
-  if (scene_obj_count == 0)
+  if (g_RenderHandlerState.model_draw_count == 0)
   {
     return;
   }
@@ -90,10 +88,10 @@ render_handler_gbuffer_opaque(const RenderEntry* entry, u32)
   gpu_bind_graphics_pso(&g_RenderHandlerState.cmd_list, g_Renderer.pso_library.gbuffer_static);
 
   GBufferIndirectSrt srt;
-  srt.scene_obj_gpu_ids = buffers->scene_obj_gpu_ids;
+  srt.draw_ids = buffers->draw_ids;
   gpu_bind_srt(&g_RenderHandlerState.cmd_list, srt);
 
-  gpu_multi_draw_indirect_indexed(&g_RenderHandlerState.cmd_list, &buffers->indirect_args.buffer, &buffers->indirect_args.counter, 0, kMaxSceneObjs);
+  gpu_multi_draw_indirect_indexed(&g_RenderHandlerState.cmd_list, &buffers->indirect_args.buffer, &buffers->indirect_args.counter, 0, kMaxModelDraws);
 }
 
 void

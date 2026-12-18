@@ -5,14 +5,16 @@
 #include "../Include/vertex_common.hlsli"
 #include "../Include/gbuffer_common.hlsli"
 
-BasicVSOut VSEntryCommon(uint gpu_id, uint vert_id)
+BasicVSOut VSEntryCommon(uint draw_id, uint vert_id)
 {
   BasicVSOut ret;
 
-  SceneObjGpu scene_obj = g_SceneObjs[gpu_id];
+  ModelDrawGpu   draw         = g_ModelDraws  [draw_id];
+  ModelInstGpu   model_inst   = g_ModelInsts  [draw.instance_id];
+  ModelSubsetGpu model_subset = g_ModelSubsets[draw.subset_id];
 
-  Vertex compressed_vertex = g_VertexBuffer[scene_obj.start_vertex + vert_id];
-  VertexUncompressed vertex = decompress_vertex(compressed_vertex);
+  Vertex compressed_vertex    = g_VertexBuffer[model_subset.vertex_start + vert_id];
+  VertexUncompressed vertex   = decompress_vertex(compressed_vertex, model_subset);
 
   static const float4x4 kIdentity =
   {
@@ -23,7 +25,7 @@ BasicVSOut VSEntryCommon(uint gpu_id, uint vert_id)
   };
 
   float3 obj_pos = vertex.position.xyz;
-  ret.world_pos  = mul(scene_obj.obj_to_world, float4(obj_pos, 1.0f));
+  ret.world_pos  = mul(model_inst.obj_to_world, float4(obj_pos, 1.0f));
   ret.ndc_pos    = mul(g_ViewportBuffer.view_proj, ret.world_pos);
 
   ret.curr_pos  = ret.ndc_pos;
@@ -42,8 +44,7 @@ BasicVSOut VSEntryCommon(uint gpu_id, uint vert_id)
   ret.normal    = normal;
   ret.uv        = vertex.uv;
 
-  ret.obj_id    = gpu_id;
-  ret.mat_id    = scene_obj.mat_id;
+  ret.mat_id    = model_subset.mat_id;
   return ret;
 }
 
@@ -52,8 +53,9 @@ ConstantBuffer<GBufferIndirectSrt> g_GBufferIndirectSrt : register(b0);
 [RootSignature(BINDLESS_ROOT_SIGNATURE)]
 BasicVSOut VS_MultiDrawIndirectIndexed(uint vert_id: SV_VertexID)
 {
-  StructuredBuffer<u32> scene_obj_gpu_ids = DEREF(g_GBufferIndirectSrt.scene_obj_gpu_ids);
-  u32 gpu_id = scene_obj_gpu_ids[g_MultiDrawIndirect.draw_id];
+
+  StructuredBuffer<u32> draw_ids = DEREF(g_GBufferIndirectSrt.draw_ids);
+  u32 gpu_id = draw_ids[g_MultiDrawIndirect.draw_id];
 
   return VSEntryCommon(gpu_id, vert_id);
 }

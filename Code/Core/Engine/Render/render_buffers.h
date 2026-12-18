@@ -24,15 +24,16 @@ struct RenderBuffers
   StructuredBuffer<DebugSdf> debug_sdf_buffer;
 
   // Scene
-  StructuredBuffer<SceneObjGpu> scene_obj_buffer;
-  StructuredBuffer<RtObjGpu>    rt_obj_buffer;
+  StructuredBuffer<ModelInstGpu> model_inst_buffer;
+  StructuredBuffer<ModelDrawGpu> model_draws;
+  StructuredBuffer<ModelRtSubsetInstGpu> rt_obj_buffer;
   AppendStructuredBuffer<D3D12RaytracingInstanceDesc> rt_tlas_instances;
   GpuRtTlas rt_tlas;
   GpuBuffer tlas_scratch;
 
   // GBuffer indirect
   AppendStructuredBuffer<MultiDrawIndirectIndexedArgs> indirect_args;
-  StructuredBuffer<u32> scene_obj_gpu_ids;
+  StructuredBuffer<u32> draw_ids;
   StructuredBuffer<u64> occlusion_results;
 
   // Lighting

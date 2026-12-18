@@ -1,3 +1,4 @@
+#if 0
 #include "Core/Foundation/types.h"
 #include "Core/Tools/AssetBuilder/model_importer.h"
 #include "Core/Foundation/context.h"
@@ -188,11 +189,14 @@ bool load_single_model(std::string const& filePath, std::string const& relativeP
 
   return false;
 }
+#endif
 
 // UsdBuilder.exe <input_path> <project_root_dir>
 int main(int argc, const char** argv)
 {
-  
+  (void)argc;
+  (void)argv;
+#if 0 
   static constexpr size_t kInitHeapSize = MiB(128);
 
   u8* init_memory = HEAP_ALLOC(u8, GLOBAL_HEAP, kInitHeapSize);
@@ -230,5 +234,7 @@ int main(int argc, const char** argv)
   }
 
   return (result) ? 0 : 1;
+  #endif
+  return 0;
 }
 

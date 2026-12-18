@@ -7,7 +7,7 @@ struct GBufferFillIndirectArgsPhaseOneSrt
 {
   u32 scene_obj_count;
   StructuredBufferPtr<u64> scene_obj_occlusion;
-  RWStructuredBufferPtr<u32> scene_obj_gpu_ids;
+  RWStructuredBufferPtr<u32> draw_ids;
   RWStructuredBufferPtr<MultiDrawIndirectIndexedArgs> multi_draw_args;
 };
 
@@ -15,14 +15,14 @@ struct GBufferFillIndirectArgsPhaseTwoSrt
 {
   u32 scene_obj_count;
   RWStructuredBufferPtr<u64> scene_obj_occlusion;
-  RWStructuredBufferPtr<u32> scene_obj_gpu_ids;
+  RWStructuredBufferPtr<u32> draw_ids;
   RWStructuredBufferPtr<MultiDrawIndirectIndexedArgs> multi_draw_args;
   Texture2DPtr<f32> hzb;
 };
 
 struct GBufferIndirectSrt
 {
-  StructuredBufferPtr<u32> scene_obj_gpu_ids;
+  StructuredBufferPtr<u32> draw_ids;
 };
 
 

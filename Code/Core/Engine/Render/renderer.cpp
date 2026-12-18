@@ -583,6 +583,7 @@ submit_scene(const SwapChain* swap_chain, GpuTexture* back_buffer)
   // Copy the previous view context over
   memcpy(&g_RenderHandlerState.prev_main_view, &g_RenderHandlerState.main_view, sizeof(g_RenderHandlerState.prev_main_view));
   g_RenderHandlerState.frame_id = g_FrameId;
+  g_RenderHandlerState.model_draw_count = 0;
 
   ViewCtx* view_ctx            = &g_RenderHandlerState.main_view;
   view_ctx->width              = swap_chain->width;
@@ -621,9 +622,11 @@ submit_scene(const SwapChain* swap_chain, GpuTexture* back_buffer)
   // Two pass occlusion culling
   sort_key = 0;
   {
-    auto* params_generate_multi_draw_args  = HEAP_ALLOC(GBufferGenerateMultiDrawArgsEntry, g_FrameHeap, 2);
-    params_generate_multi_draw_args[0].phase = 0;
-    params_generate_multi_draw_args[1].phase = 1;
+    auto* params_generate_multi_draw_args         = HEAP_ALLOC(GBufferGenerateMultiDrawArgsEntry, g_FrameHeap, 2);
+    params_generate_multi_draw_args[0].phase      = 0;
+    params_generate_multi_draw_args[0].draw_count = kMaxModelDraws;
+    params_generate_multi_draw_args[1].phase      = 1;
+    params_generate_multi_draw_args[1].draw_count = kMaxModelDraws;
 
     auto* params_gbuffer_opaque  = HEAP_ALLOC(GBufferOpaqueEntry, g_FrameHeap, 2);
     params_gbuffer_opaque[0].should_clear_targets = true;

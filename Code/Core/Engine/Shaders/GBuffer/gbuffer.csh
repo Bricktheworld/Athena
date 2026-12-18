@@ -17,31 +17,32 @@ void CS_GBufferFillMultiDrawIndirectArgsPhaseOne(
     return;
   }
 
-  RWStructuredBuffer<MultiDrawIndirectIndexedArgs> dst_args    = DEREF(g_FillArgsPhaseOneSrt.multi_draw_args);
-  StructuredBuffer<u64>                            occlusion   = DEREF(g_FillArgsPhaseOneSrt.scene_obj_occlusion);
-  RWStructuredBuffer<u32>                          dst_gpu_ids = DEREF(g_FillArgsPhaseOneSrt.scene_obj_gpu_ids);
+  RWStructuredBuffer<MultiDrawIndirectIndexedArgs> dst_args     = DEREF(g_FillArgsPhaseOneSrt.multi_draw_args);
+  StructuredBuffer<u64>                            occlusion    = DEREF(g_FillArgsPhaseOneSrt.scene_obj_occlusion);
+  RWStructuredBuffer<u32>                          dst_draw_ids = DEREF(g_FillArgsPhaseOneSrt.draw_ids);
 
   bool        visible = (~occlusion[wave_id]) & (1ULL << local_thread_id);
 
-  u32         gpu_id  = global_thread_id;
+  u32         draw_id = global_thread_id;
 
   if (!visible && !g_RenderSettings.disable_occlusion_culling)
   {
     return;
   }
 
-  SceneObjGpu obj = g_SceneObjs[gpu_id];
+  ModelDrawGpu   draw         = g_ModelDraws  [draw_id];
+  ModelSubsetGpu model_subset = g_ModelSubsets[draw.subset_id];
 
   MultiDrawIndirectIndexedArgs args;
   args.instance_count           = 1;
-  args.index_count_per_instance = obj.index_count;
-  args.start_index_location     = obj.start_index;
+  args.index_count_per_instance = model_subset.index_count;
+  args.start_index_location     = model_subset.index_start;
   args.base_vertex_location     = 0;
   args.start_instance_location  = 0;
 
   uint dst_idx = dst_args.IncrementCounter();
-  dst_args   [dst_idx] = args;
-  dst_gpu_ids[dst_idx] = gpu_id;
+  dst_args    [dst_idx] = args;
+  dst_draw_ids[dst_idx] = draw_id;
 }
 
 ConstantBuffer<GBufferFillIndirectArgsPhaseTwoSrt> g_FillArgsPhaseTwoSrt : register(b0);
@@ -87,7 +88,7 @@ void CS_GBufferFillMultiDrawIndirectArgsPhaseTwo(
 
   RWStructuredBuffer<MultiDrawIndirectIndexedArgs> dst_args    = DEREF(g_FillArgsPhaseTwoSrt.multi_draw_args);
   RWStructuredBuffer<u64>                          occlusion   = DEREF(g_FillArgsPhaseTwoSrt.scene_obj_occlusion);
-  RWStructuredBuffer<u32>                          dst_gpu_ids = DEREF(g_FillArgsPhaseTwoSrt.scene_obj_gpu_ids);
+  RWStructuredBuffer<u32>                          dst_gpu_ids = DEREF(g_FillArgsPhaseTwoSrt.draw_ids);
   Texture2D<f32>                                   hzb         = DEREF(g_FillArgsPhaseTwoSrt.hzb);
 
   uint2 hzb_dimensions; 
@@ -97,26 +98,28 @@ void CS_GBufferFillMultiDrawIndirectArgsPhaseTwo(
   bool visible = true;
   if (global_thread_id < g_FillArgsPhaseTwoSrt.scene_obj_count)
   {
-    bool        previously_visible  = (~occlusion[wave_id]) & (1ULL << local_thread_id);
+    bool           previously_visible  = (~occlusion[wave_id]) & (1ULL << local_thread_id);
 
-    u32         gpu_id              = global_thread_id;
-    SceneObjGpu obj                 = g_SceneObjs[gpu_id];
+    u32            draw_id             = global_thread_id;
+    ModelDrawGpu   model_draw          = g_ModelDraws[draw_id];
+    ModelInstGpu   model_inst          = g_ModelInsts[model_draw.instance_id];
+    ModelSubsetGpu model_subset        = g_ModelSubsets[model_draw.subset_id];
  
-    float3      ws_bsphere_center   = obj.obj_to_world._m03_m13_m23;
+    float3         ws_bsphere_center   = model_inst.obj_to_world._m03_m13_m23;
     // TODO(bshihabi): This isn't technically correct. Once objects start rotating this won't make any sense.
-    float       ws_bsphere_radius   = obj.obj_to_world._m00;
-    float3      vs_bsphere_center   = mul(g_ViewportBuffer.view, float4(ws_bsphere_center, 1.0f)).xyz;
+    float          ws_bsphere_radius   = model_inst.obj_to_world._m00;
+    float3         vs_bsphere_center   = mul(g_ViewportBuffer.view, float4(ws_bsphere_center, 1.0f)).xyz;
 
-    float4      uv_bsphere_aabb     = project_vs_sphere_to_aabb(vs_bsphere_center, ws_bsphere_radius, g_ViewportBuffer.proj._m00, g_ViewportBuffer.proj._m11);
+    float4         uv_bsphere_aabb     = project_vs_sphere_to_aabb(vs_bsphere_center, ws_bsphere_radius, g_ViewportBuffer.proj._m00, g_ViewportBuffer.proj._m11);
 
-    float4      ss_bsphere_aabb     = uv_bsphere_aabb * float4(hzb_dimensions.x, hzb_dimensions.y, hzb_dimensions.x, hzb_dimensions.y);
-    float2      tl_aabb             = ss_bsphere_aabb.xy;
-    float2      br_aabb             = ss_bsphere_aabb.zw;
-    float2      center_aabb         = round((tl_aabb + br_aabb) * 0.5f);
-    float2      aabb_dimensions     = ceil(br_aabb) - floor(tl_aabb);
-    uint        minimum_texels      = max(aabb_dimensions.x, aabb_dimensions.y);
+    float4         ss_bsphere_aabb     = uv_bsphere_aabb * float4(hzb_dimensions.x, hzb_dimensions.y, hzb_dimensions.x, hzb_dimensions.y);
+    float2         tl_aabb             = ss_bsphere_aabb.xy;
+    float2         br_aabb             = ss_bsphere_aabb.zw;
+    float2         center_aabb         = round((tl_aabb + br_aabb) * 0.5f);
+    float2         aabb_dimensions     = ceil(br_aabb) - floor(tl_aabb);
+    uint           minimum_texels      = max(aabb_dimensions.x, aabb_dimensions.y);
 
-    uint        sample_lod_idx      = max(ceil(log2(minimum_texels)) - 1, 0);
+    uint           sample_lod_idx      = max(ceil(log2(minimum_texels)) - 1, 0);
 
     if (sample_lod_idx < kHZBMipCount && !g_RenderSettings.disable_occlusion_culling)
     {
@@ -131,14 +134,14 @@ void CS_GBufferFillMultiDrawIndirectArgsPhaseTwo(
     {
       MultiDrawIndirectIndexedArgs args;
       args.instance_count           = 1;
-      args.index_count_per_instance = obj.index_count;
-      args.start_index_location     = obj.start_index;
+      args.index_count_per_instance = model_subset.index_count;
+      args.start_index_location     = model_subset.index_start;
       args.base_vertex_location     = 0;
       args.start_instance_location  = 0;
 
       uint dst_idx = dst_args.IncrementCounter();
       dst_args   [dst_idx] = args;
-      dst_gpu_ids[dst_idx] = gpu_id;
+      dst_gpu_ids[dst_idx] = draw_id;
     }
   }
 

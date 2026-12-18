@@ -307,37 +307,35 @@ struct Transform
   Mat4 prev_model;
 };
 
-struct SceneObjGpu
+struct ModelInstGpu
 {
   Mat4 obj_to_world;
-  Mat4 obj_to_world_inverse;
   Mat4 prev_obj_to_world;
-
-  u32  mat_id;
-  u32  index_count;
-  u32  start_vertex;
-  u32  start_index;
 };
 
 struct ModelSubsetGpu
 {
-  u32  mat_id;
   u32  index_count;
   u32  index_start;
   u32  vertex_start;
+  u32  mat_id;
+
+  Vec3 center;
+  f32  radius;
 };
 
-struct RtObjGpu
+// Contains an instance/subset combo
+struct ModelDrawGpu
 {
-  Mat4 obj_to_world;
+  u32  instance_id;
+  u32  subset_id;
+};
 
-  u32  mat_id;
-  u32  index_count;
-  u32  start_vertex;
-  u32  start_index;
-
+struct ModelRtSubsetInstGpu
+{
   u64  blas_addr;
-  u64  __pad0__;
+  u32  model_inst_id;
+  u32  subset_id;
 };
 
 struct MaterialGpu
@@ -471,7 +469,6 @@ struct D3D12RaytracingInstanceDesc
     float4 curr_pos  : POSITION0;
     float4 prev_pos  : POSITION1;
 
-    uint   obj_id    : SCENE_OBJ_GPU_ID;
     uint   mat_id    : MATERIAL_GPU_ID;
 //    float4 tangent   : TANGENT0;
 //    float4 bitangent : BITANGENT0;

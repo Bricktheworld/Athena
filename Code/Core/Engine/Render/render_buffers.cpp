@@ -362,17 +362,18 @@ init_render_buffers(
   alloc_structured_buffer             (&ret.debug_sdf_buffer,         "Debug SDF Buffer",                   sizeof(DebugSdf)       * kDebugMaxSdfs);
 
   // Scene                            
-  alloc_structured_buffer             (&ret.scene_obj_buffer,         "Scene Object Buffer",                sizeof(SceneObjGpu) * kMaxSceneObjs);
-  alloc_structured_buffer             (&ret.rt_obj_buffer,            "RT Object Buffer",                   sizeof(RtObjGpu)    * kMaxSceneObjs);
-  alloc_append_structured_buffer      (&ret.rt_tlas_instances,        "TLAS Instance Buffer",               sizeof(D3D12RaytracingInstanceDesc) * kMaxSceneObjs, kRenderLayerInit,        kRenderLayerSubmit);
+  alloc_structured_buffer             (&ret.model_inst_buffer,        "Scene Object Buffer",                sizeof(ModelInstGpu)                * kMaxModelInsts);
+  alloc_structured_buffer             (&ret.rt_obj_buffer,            "RT Object Buffer",                   sizeof(ModelRtSubsetInstGpu)        * kMaxModelDraws);
+  alloc_append_structured_buffer      (&ret.rt_tlas_instances,        "TLAS Instance Buffer",               sizeof(D3D12RaytracingInstanceDesc) * kMaxModelDraws, kRenderLayerInit,        kRenderLayerSubmit);
 
-  GpuRtTlasSizeInfo rt_tlas_size_info = query_gpu_rt_tlas_size_info(kMaxSceneObjs);
+  GpuRtTlasSizeInfo rt_tlas_size_info = query_gpu_rt_tlas_size_info(kMaxRtInsts);
   alloc_scratch_buffer                (&ret.tlas_scratch,             "TLAS Scratch Buffer",                rt_tlas_size_info.scratch_size);
 
   // GBuffer indirect
-  alloc_append_structured_buffer      (&ret.indirect_args,            "GBuffer Indirect Args",              sizeof(MultiDrawIndirectIndexedArgs) * kMaxSceneObjs);
-  alloc_structured_buffer             (&ret.scene_obj_gpu_ids,        "GBuffer Indirect Scene Obj GPU IDs", sizeof(u32) * kMaxSceneObjs);
-  alloc_structured_buffer             (&ret.occlusion_results,        "GBuffer Occlusion Results",          sizeof(u64) * UCEIL_DIV(kMaxSceneObjs, 64));
+  alloc_append_structured_buffer      (&ret.indirect_args,            "GBuffer Indirect Args",              sizeof(MultiDrawIndirectIndexedArgs) * kMaxModelDraws);
+  alloc_structured_buffer             (&ret.model_draws,              "GBuffer Indirect Model Draws",       sizeof(ModelDrawGpu) * kMaxModelDraws);
+  alloc_structured_buffer             (&ret.draw_ids,                 "GBuffer Indirect Draw IDs",          sizeof(u32)          * kMaxModelDraws);
+  alloc_structured_buffer             (&ret.occlusion_results,        "GBuffer Occlusion Results",          sizeof(u64) * UCEIL_DIV(kMaxModelDraws, 64));
 
   // Lighting
   alloc_scratch_texture               (&ret.hdr,                      "HDR Buffer",                         w,                       h,                          kRenderLayerLighting,    kRenderLayerPost);
@@ -401,7 +402,7 @@ init_render_buffers(
   alloc_structured_buffer             (&ret.ray_allocs,               "RT Diffuse GI - Ray Alloc Arguments",    sizeof(GiRayAlloc)     * kProbeMaxActiveCount,   kRenderLayerInit,        kRenderLayerRtDiffuseGi);
   alloc_structured_buffer             (&ret.probe_atomic_counters,    "RT Diffuse GI - Total Inconsistency",    sizeof(u32) * 2,                                 kRenderLayerInit,        kRenderLayerRtDiffuseGi);
 
-  // Blue noise is uploaded two at engine init
+  // Blue noise is uploaded to at engine init
   alloc_scratch_texture_array         (&ret.blue_noise_unorm,         "Blue Noise Unit Unorm",            128,                     128, 64);
   alloc_scratch_texture_array         (&ret.blue_noise_uvec2,         "Blue Noise Unit Vec2",             128,                     128, 64);
   alloc_scratch_texture_array         (&ret.blue_noise_uvec3,         "Blue Noise Unit Vec3",             128,                     128, 64);
@@ -588,7 +589,7 @@ init_render_buffers(
   bytes_to_readable_str(fmt_total_size, sizeof(fmt_total_size), total_size + non_aliasable_size);
   dbgln("Total memory for render buffers: %s", fmt_total_size);
 
-  GpuPhysicalMemory  vram_memory           = alloc_gpu_physical_memory(total_size, kGpuHeapGpuOnly);
+  GpuPhysicalMemory  vram_memory           = alloc_gpu_physical_memory(total_size, kGpuHeapVRAMCpuToGpu);
   GpuLinearAllocator vram_non_aliased_heap = init_gpu_linear_allocator(non_aliasable_size, kGpuHeapGpuOnly);
 
   // Flush all of the offsets to the arguments
@@ -722,7 +723,7 @@ init_render_buffers(
   }
 
   ret.upload_buffer = alloc_gpu_ring_buffer(g_InitHeap, upload_heap, MiB(30), "Upload Ring Buffer");
-  ret.rt_tlas       = alloc_gpu_rt_tlas(vram_non_aliased_heap, kMaxSceneObjs, "RT TLAS");
+  ret.rt_tlas       = alloc_gpu_rt_tlas(vram_non_aliased_heap, kMaxRtInsts, "RT TLAS");
 
 
   // Initialize all of the GRVs
@@ -732,8 +733,9 @@ init_render_buffers(
   gpu_init_grv<RWStructuredBufferPtr<DebugLinePoint>>(kDebugVertexBufferSlot, ret.debug_line_vert_buffer.buffer);
   gpu_init_grv<RWStructuredBufferPtr<DebugSdf>>(kDebugSdfBufferSlot, ret.debug_sdf_buffer.buffer);
 
-  gpu_init_grv<StructuredBufferPtr<SceneObjGpu>>(kSceneObjBufferSlot, ret.scene_obj_buffer.buffer);
-  gpu_init_grv<StructuredBufferPtr<RtObjGpu>>(kRtObjBufferSlot, ret.rt_obj_buffer.buffer);
+  gpu_init_grv<StructuredBufferPtr<ModelInstGpu>>(kModelInstBufferSlot, ret.model_inst_buffer.buffer);
+  gpu_init_grv<StructuredBufferPtr<ModelDrawGpu>>(kModelDrawBufferSlot, ret.model_draws.buffer);
+  gpu_init_grv<StructuredBufferPtr<ModelRtSubsetInstGpu>>(kRtObjBufferSlot, ret.rt_obj_buffer.buffer);
   gpu_init_grv<RaytracingAccelerationStructurePtr>(kRaytracingAccelerationStructureSlot, ret.rt_tlas);
   gpu_init_grv<Texture2DArrayPtr<Unorm>>(kBlueNoiseUnormSlot, ret.blue_noise_unorm.texture);
   gpu_init_grv<Texture2DArrayPtr<Vec2Unorm>>(kBlueNoiseVec2UnormSlot, ret.blue_noise_uvec2.texture);

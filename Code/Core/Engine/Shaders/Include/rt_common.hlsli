@@ -15,13 +15,13 @@ struct Payload
 };
 
 #ifndef __cplusplus
-VertexUncompressed interpolate_vertex(Vertex vertices[3], float3 barycentrics)
+VertexUncompressed interpolate_vertex(Vertex vertices[3], ModelSubsetGpu subset, float3 barycentrics)
 {
   VertexUncompressed ret = (VertexUncompressed)0;
 
   for (uint i = 0; i < 3; i++)
   {
-    VertexUncompressed v = decompress_vertex(vertices[i]);
+    VertexUncompressed v = decompress_vertex(vertices[i], subset);
     ret.position   += v.position * barycentrics[i];
     ret.normal     += v.normal   * barycentrics[i];
     ret.uv         += v.uv       * barycentrics[i];
@@ -43,12 +43,13 @@ void load_vertices(uint start_index, uint start_vertex, uint triangle_idx, out V
 
 VertexUncompressed get_traced_vertex(uint instance_id, uint primitive_idx, float2 in_barycentrics)
 {
-  RtObjGpu rt_obj = g_RtObjs[instance_id];
+  ModelRtSubsetInstGpu rt_subset_inst = g_RtSubsetInsts[instance_id];
+  ModelSubsetGpu       subset         = g_ModelSubsets[rt_subset_inst.subset_id];
   Vertex vertices[3];
-  load_vertices(rt_obj.start_index, rt_obj.start_vertex, primitive_idx * 3, vertices);
+  load_vertices(subset.index_start, subset.vertex_start, primitive_idx * 3, vertices);
 
   float3 barycentrics = float3((1.0f - in_barycentrics.x - in_barycentrics.y), in_barycentrics.x, in_barycentrics.y);
-  return interpolate_vertex(vertices, barycentrics);
+  return interpolate_vertex(vertices, subset, barycentrics);
 }
 
 VertexUncompressed get_traced_vertex(BuiltInTriangleIntersectionAttributes attr)
