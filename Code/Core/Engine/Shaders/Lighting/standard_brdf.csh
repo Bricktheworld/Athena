@@ -45,7 +45,7 @@ void CS_StandardBrdf(uint2 dispatch_thread_id : SV_DispatchThreadID)
 
   float shadow_atten = light_visibility(
     directional_light.direction.xyz,
-    ws_pos,
+    ws_pos + normal * 0.2f,
     normal,
     1e27f,
     0.001f

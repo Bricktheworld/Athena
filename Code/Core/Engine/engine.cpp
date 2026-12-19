@@ -3,6 +3,7 @@
 
 #include "Core/Engine/engine.h"
 #include "Core/Engine/memory.h"
+#include "Core/Engine/input.h"
 #include "Core/Engine/engine_settings.h"
 #include "Core/Engine/asset_server.h"
 #include "Core/Engine/Render/renderer.h"
@@ -46,6 +47,8 @@ init_engine(Window* window)
       return false;
     }
   }
+
+  init_input(window, kMaxInputActions);
 
   init_shader_manager(g_GpuDevice);
 
@@ -106,7 +109,7 @@ handle_hot_reload()
 }
 
 void
-engine_update(bool* done)
+engine_update()
 {
   handle_hot_reload();
 
@@ -122,7 +125,17 @@ engine_update(bool* done)
     g_Engine->window->needs_resize = false;
   }
 
+}
+
+void
+engine_query_input(InputState* dst_state, bool* done)
+{
   swap_chain_wait_latency(&g_Engine->window->swap_chain);
+
+  if (!input_query_state(dst_state))
+  {
+    *done = true;
+  }
 
   ImGui_ImplDX12_NewFrame();
   ImGui_ImplWin32_NewFrame();
@@ -130,18 +143,6 @@ engine_update(bool* done)
 
   g_Engine->frame_cpu_start_time = begin_cpu_profiler_timestamp();
   g_Engine->frame_back_buffer    = swap_chain_acquire(&g_Engine->window->swap_chain);
-
-  MSG message;
-  while (PeekMessageW(&message, 0, 0, 0, PM_REMOVE))
-  {
-    if (message.message == WM_QUIT)
-    {
-      *done = true;
-      break;
-    }
-    TranslateMessage(&message);
-    DispatchMessageW(&message);
-  }
 }
 
 void

@@ -5,6 +5,8 @@
 
 static constexpr u32 kMaxAssets    = 0x2000;
 
+static constexpr u32 kMaxInputActions = 256;
+
 static constexpr u32 kMaxModelSubsets = 0x800;
 static constexpr u32 kMaxModelInsts   = 0x100;
 static constexpr u32 kMaxLightInsts   = 0x100;
