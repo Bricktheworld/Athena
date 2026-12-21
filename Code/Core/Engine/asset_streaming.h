@@ -47,7 +47,7 @@ struct AssetHandle
   operator       bool  ()      const { return is_valid();        }
   operator const Asset*()      const { return to_asset();        }
 
-  AssetState get_asset_state() const { return (AssetState)to_asset()->state; }
+  AssetState get_asset_state() const { return is_valid() ? (AssetState)to_asset()->state : kAssetUnloaded; }
 
   bool       is_loaded()       const { return get_asset_state() == kAssetReady;                                            }
   bool       is_broken()       const { return get_asset_state() >= kAssetFailedToLoad;                                     }

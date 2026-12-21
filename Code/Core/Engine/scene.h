@@ -40,14 +40,14 @@ struct alignas(u32x4) SceneObjHandle
 
 struct alignas(u64) ModelInstHandle
 {
-  const u32 id         = 0;
-  const u32 generation = 0;
+  u32 id         = 0;
+  u32 generation = 0;
 };
 
 struct alignas(u64) LightInstHandle
 {
-  const u32 id         = 0;
-  const u32 generation = 0;
+  u32 id         = 0;
+  u32 generation = 0;
 };
 
 void                    init_scene();

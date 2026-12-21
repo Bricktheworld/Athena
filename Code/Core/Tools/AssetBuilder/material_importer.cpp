@@ -37,9 +37,16 @@ asset_builder::write_material_to_asset(const char* project_root, const ImportedM
   for (u32 itexture = 0; itexture < material.num_textures; itexture++)
   {
     AssetRef<TextureAsset> texture = kNullAssetId;
-    if (material.texture_paths[itexture] != 0 && file_exists(material.texture_paths[itexture]))
+    if (material.texture_paths[itexture] != 0)
     {
-      texture = path_to_asset_id(material.texture_paths[itexture]);
+      if (file_exists(material.texture_paths[itexture]))
+      {
+        texture = path_to_asset_id(material.texture_paths[itexture]);
+      }
+      else
+      {
+        printf("Failed to find texture at path %s. Skipping this texture slot.", material.texture_paths[itexture]);
+      }
     }
     memcpy(buffer + offset, &texture, sizeof(texture)); offset += sizeof(texture);
   }

@@ -11,6 +11,7 @@ struct EngineSettings
 
   bool http_asset_server;
   bool live_plus_plus;
+  bool sponza;
 };
 
 extern EngineSettings g_EngineSettings;

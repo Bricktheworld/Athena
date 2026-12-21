@@ -341,8 +341,16 @@ void CS_RtDiffuseGiTraceRays(
 
       diffuse = diffuse_tex.Sample(g_BilinearSamplerWrap, vert.uv).rgb;
     }
-    float3             ws_pos    = ray.Origin + ray.Direction * query.CommittedRayT();
-    float3             normal    = vert.normal;
+    float3 ws_pos                = ray.Origin + ray.Direction * query.CommittedRayT();
+    float3 normal                = vert.normal;
+    float3 cws_pos               = ws_pos - ray.Origin;
+    float  view_dist             = length(cws_pos);
+    float3 view_dir              = normalize(-cws_pos);
+
+    float3 absorption_coeffs     = g_RenderSettings.absorption_coeffs;
+    float3 scattering_coeffs     = g_RenderSettings.scattering_coeffs;
+    float  fog_density           = g_RenderSettings.fog_density;
+    float  scattering_anisotropy = g_RenderSettings.scattering_anisotropy;
 
     // If we hit a backface
     if (dot(normal, ray.Direction) > 0)
@@ -376,11 +384,20 @@ void CS_RtDiffuseGiTraceRays(
       }
   #endif
 
+
+      // Light direction coming _from_ the light
+      float3 light_dir = refract(normalize(directional_light.direction.xyz), float3(0.0f, 1.0f, 0.0f), 0.75f);
+
       Lux3  directional_illuminance;
       directional_illuminance.m_Value = directional_light.illuminance * directional_light.diffuse.rgb;
 
-      BSDF  directional_bsdf   = lambertian_diffuse_bsdf(normal, directional_light.direction.xyz, diffuse);
-      Nits3 direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten);
+      float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, absorption_coeffs, scattering_coeffs);
+
+      BSDF  directional_bsdf   = lambertian_diffuse_bsdf(normal, light_dir, diffuse);
+      Nits3 direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten * underwater_attenuation);
+
+
+      direct_luminance         = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, probe_ws_pos, view_dir, view_dist, scattering_anisotropy, absorption_coeffs, scattering_coeffs, fog_density);
 
       Nits3 indirect_luminance = sample_indirect_luminance(ws_pos, normal, diffuse, page_table, probe_buffer);
 

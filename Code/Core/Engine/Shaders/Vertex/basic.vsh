@@ -24,14 +24,17 @@ BasicVSOut VSEntryCommon(uint draw_id, uint vert_id)
     0, 0, 0, 1
   };
 
-  float3 obj_pos = vertex.position.xyz;
-  ret.world_pos  = mul(model_inst.obj_to_world, float4(obj_pos, 1.0f));
-  ret.ndc_pos    = mul(g_ViewportBuffer.view_proj, ret.world_pos);
+  float3 obj_pos         = vertex.position.xyz;
+  ret.world_pos          = mul(model_inst.obj_to_world, float4(obj_pos, 1.0f));
+  ret.ndc_pos            = mul(g_ViewportBuffer.view_proj, ret.world_pos);
 
-  ret.curr_pos  = ret.ndc_pos;
-  ret.prev_pos  = mul(g_ViewportBuffer.prev_view_proj, ret.world_pos);
+  float4 prev_world_pos  = mul(model_inst.prev_obj_to_world, float4(obj_pos, 1.0f));
+  float4 prev_ndc_pos    = mul(g_ViewportBuffer.prev_view_proj, prev_world_pos);
 
-  ret.ndc_pos  += float4(g_ViewportBuffer.taa_jitter * ret.ndc_pos.w, 0.0f, 0.0f);
+  ret.curr_pos           = ret.ndc_pos;
+  ret.prev_pos           = prev_ndc_pos;
+
+  ret.ndc_pos           += float4(g_ViewportBuffer.taa_jitter * ret.ndc_pos.w, 0.0f, 0.0f);
 
   float3x3 normal_matrix = (float3x3)transpose(kIdentity);
   float3   normal        = normalize(mul(normal_matrix, vertex.normal.xyz));

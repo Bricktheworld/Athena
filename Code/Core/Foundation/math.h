@@ -4,8 +4,8 @@
 #include <cmath>
 #include <random>
 
-static constexpr f32 kPI  = 3.1415926535897932f;
-static constexpr f32 k2PI = 6.2831853071795864f;
+static constexpr f32 kPI  =  3.1415926535897932f;
+static constexpr f32 k2PI =  6.2831853071795864f;
 
 template <typename T>
 struct Vec2T

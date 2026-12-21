@@ -28,9 +28,9 @@ void CS_RtTlasFillInstances(uint thread_id : SV_DispatchThreadID)
   ModelInstGpu   model_inst   = g_ModelInsts  [rt_obj.model_inst_id];
   ModelSubsetGpu model_subset = g_ModelSubsets[rt_obj.subset_id    ];
 
-  float4 transform_x = model_inst.obj_to_world[0] * model_subset.radius + float4(0.0f, 0.0f, 0.0f, model_subset.center.x);
-  float4 transform_y = model_inst.obj_to_world[1] * model_subset.radius + float4(0.0f, 0.0f, 0.0f, model_subset.center.y);
-  float4 transform_z = model_inst.obj_to_world[2] * model_subset.radius + float4(0.0f, 0.0f, 0.0f, model_subset.center.z);
+  float4 transform_x = float4(model_inst.obj_to_world[0].xyz * model_subset.radius, model_inst.obj_to_world[0].w + model_subset.center.x);
+  float4 transform_y = float4(model_inst.obj_to_world[1].xyz * model_subset.radius, model_inst.obj_to_world[1].w + model_subset.center.y);
+  float4 transform_z = float4(model_inst.obj_to_world[2].xyz * model_subset.radius, model_inst.obj_to_world[2].w + model_subset.center.z);
 
   instance_desc.transform_x                        = transform_x;
   instance_desc.transform_y                        = transform_y;

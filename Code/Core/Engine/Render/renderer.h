@@ -112,21 +112,30 @@ static_assert(ARRAY_LENGTH(kRenderDebugLayerNames) == kRenderDebugLayerCount, "M
 struct RenderSettings
 {
   // !!WARNING!! !!WARNING!! !!WARNING!!
-  f32   focal_dist               = 8.0f;             // In meters
-  f32   focal_length             = 50.0f / 1000.0f;  // In meters
-  f32   sensor_height            = 3.0f / 1000.0f;  // In meters
-  u32   dof_sample_count         = 32;
+  f32   focal_dist                = 8.0f;             // In meters
+  f32   focal_length              = 50.0f / 1000.0f;  // In meters
+  f32   sensor_height             = 3.0f / 1000.0f;  // In meters
+  u32   dof_sample_count          = 32;
 
-  f32   aperture                 = 16.0f;            // In f-stops
-  f32   shutter_time             = 1.0 / 60.0f;      // In seconds
-  f32   iso                      = 500.0f;
-  u32   debug_layer              = kRenderDebugDefault;
+  f32   aperture                  = 16.0f;            // In f-stops
+  f32   shutter_time              = 1.0 / 60.0f;      // In seconds
+  f32   iso                       = 500.0f;
+  u32   debug_layer               = kRenderDebugDefault;
 
-  Vec2  mouse_pos                = Vec2(0.0f, 0.0f);
-  s32   forced_model_lod         = -1;
-  u32   diffuse_gi_ray_budget    = 16448;
+  Vec2  mouse_pos                 = Vec2(0.0f, 0.0f);
+  s32   forced_model_lod          = -1;
+  u32   diffuse_gi_ray_budget     = 16448;
 
-  Vec3  diffuse_gi_probe_spacing = Vec3(1.0f, 1.8f, 1.0f);
+  Vec3  diffuse_gi_probe_spacing  = Vec3(1.0f, 1.8f, 1.0f);
+  f32   scattering_anisotropy     = 0.8f;
+  u32   scattering_step_count     = 10;
+
+  Vec3  absorption_tint           = Vec3(0.0f, 0.0f, 0.0f);
+  f32   absorption_scale          = 0.04f;
+  Vec3  scattering_tint           = Vec3(0.0f, 0.0f, 0.0f);
+  f32   scattering_scale          = 0.04f;
+  f32   fog_density               = 1.0f;
+  f32   water_level               = 50.0f;
 
   bool  disable_taa               = false;
   bool  disable_diffuse_gi        = false;
@@ -154,6 +163,17 @@ inline RenderSettingsGpu to_gpu_render_settings(const RenderSettings& settings)
   ret.shutter_time              = settings.shutter_time;
   ret.iso                       = settings.iso;
   ret.diffuse_gi_probe_spacing  = settings.diffuse_gi_probe_spacing;
+  
+  f32  absorption_scale         = CLAMP(settings.absorption_scale, 0.0f, 1.0f);
+  f32  scattering_scale         = CLAMP(settings.scattering_scale, 0.0f, 1.0f);
+  Vec3 scattering_coeffs        = (Vec3(1.0f, 1.0f, 1.0f) - settings.scattering_tint) * scattering_scale;
+  Vec3 absorption_coeffs        = (Vec3(1.0f, 1.0f, 1.0f) - settings.absorption_tint) * absorption_scale;
+  ret.water_level               = settings.water_level;
+  ret.scattering_coeffs         = scattering_coeffs;
+  ret.absorption_coeffs         = absorption_coeffs;
+  ret.fog_density               = settings.fog_density;
+  ret.scattering_anisotropy     = settings.scattering_anisotropy;
+  ret.scattering_step_count     = settings.scattering_step_count;
 
   ret.disable_taa               = settings.disable_taa;
   ret.disable_diffuse_gi        = settings.disable_diffuse_gi;

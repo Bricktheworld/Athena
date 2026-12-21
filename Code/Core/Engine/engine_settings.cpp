@@ -17,6 +17,7 @@ handle_cmdline_arg(const char* arg)
   DEFINE_ENGINE_SETTING_BOOL(gpu_stable_power);
   DEFINE_ENGINE_SETTING_BOOL(http_asset_server);
   DEFINE_ENGINE_SETTING_BOOL(live_plus_plus);
+  DEFINE_ENGINE_SETTING_BOOL(sponza);
 
   return false;
 }

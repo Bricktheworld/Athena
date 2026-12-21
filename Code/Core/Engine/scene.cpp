@@ -37,6 +37,9 @@ init_scene()
   g_Scene->gpu_rt_instance_allocator   = init_bit_allocator(g_InitHeap, kMaxModelDraws);
   g_Scene->model_inst_allocator        = init_bit_allocator(g_InitHeap, kMaxModelDraws);
   g_Scene->light_inst_allocator        = init_bit_allocator(g_InitHeap, kMaxModelDraws);
+
+  bit_alloc(&g_Scene->model_inst_allocator);
+  bit_alloc(&g_Scene->light_inst_allocator);
 }
 
 ModelInstHandle
@@ -140,6 +143,7 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
     {
       ModelInst*  model_inst = g_Scene->model_insts + iinst;
       ModelHandle model      = model_inst->model;
+
       // Skip the model if not loaded yet
       if (model.is_loaded())
       {
@@ -203,6 +207,8 @@ render_handler_scene_upload(const RenderEntry* entries, u32 count)
           }
         }
       }
+
+      model_inst->prev_obj_to_world = model_inst->obj_to_world;
     }
   }
 

@@ -3,8 +3,9 @@
 #include "../root_signature.hlsli"
 
 #ifndef __cplusplus
-static const float kPI  = 3.14159265359;
-static const float k2PI = 6.2831853071795864f;
+static const float kPI  =  3.14159265359f;
+static const float k2PI =  6.2831853071795864f;
+static const float k4PI = 12.5663706143591729f;
 
 static const float kGoldenAngle = 2.4f;
 

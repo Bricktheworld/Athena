@@ -1,8 +1,8 @@
 #include "../interlop.hlsli"
 #include "../root_signature.hlsli"
-#include "../include/rt_common.hlsli"
-#include "../include/standard_brdf_common.hlsli"
-#include "../include/math.hlsli"
+#include "../Include/rt_common.hlsli"
+#include "../Include/standard_brdf_common.hlsli"
+#include "../Include/math.hlsli"
 #include "../Include/debug_draw.hlsli"
 
 ConstantBuffer<StandardBrdfSrt> g_Srt : register(b0);
@@ -23,51 +23,64 @@ void CS_StandardBrdf(uint2 dispatch_thread_id : SV_DispatchThreadID)
 
   DirectionalLight                    directional_light        = g_ViewportBuffer.directional_light;
 
-
-  uint   material_id  = gbuffer_material_ids    [dispatch_thread_id];
-  float3 diffuse      = gbuffer_diffuse_metallic[dispatch_thread_id].rgb;
-  float  roughness    = gbuffer_normal_roughness[dispatch_thread_id].a;
-  float  metallic     = gbuffer_diffuse_metallic[dispatch_thread_id].a;
-  float3 normal       = normalize(gbuffer_normal_roughness[dispatch_thread_id].xyz);
-  float  depth        = gbuffer_depth           [dispatch_thread_id];
-
   float2 screen_size;
   gbuffer_depth.GetDimensions(screen_size.x, screen_size.y);
 
 
-  float3 ws_pos = screen_to_world(float3(float2(dispatch_thread_id) + 0.5f, depth), screen_size).xyz;
+  float3 view_pos  = g_ViewportBuffer.camera_world_pos.xyz;
+  float  depth     = gbuffer_depth[dispatch_thread_id];
+  float3 ws_pos    = screen_to_world(float3(float2(dispatch_thread_id) + 0.5f, max(depth, 0.001f)), screen_size).xyz;
+  float3 cws_pos   = ws_pos - view_pos;
+  float  view_dist = length(cws_pos);
+  float3 view_dir  = normalize(-cws_pos);
 
-  if (material_id == 0)
-  {
-    render_target[dispatch_thread_id] = float4(0.0f, 0.0f, 0.0f, 1.0f);
-    return;
-  }
-
-  float shadow_atten = light_visibility(
-    directional_light.direction.xyz,
-    ws_pos + normal * 0.2f,
-    normal,
-    1e27f,
-    0.001f
-  );
-
-  float3 view_direction = normalize(g_ViewportBuffer.camera_world_pos.xyz - ws_pos);
+  // Light direction coming _from_ the light
+  float3 light_dir = refract(normalize(directional_light.direction.xyz), float3(0.0f, 1.0f, 0.0f), 0.75f);
 
   Lux3   directional_illuminance;
-  directional_illuminance.m_Value = directional_light.illuminance * directional_light.diffuse.rgb;
+         directional_illuminance.m_Value = directional_light.illuminance * directional_light.diffuse.rgb;
 
-  BSDF   directional_bsdf   = cook_torrance_bsdf(directional_light.direction.xyz, view_direction, normal, roughness, metallic, diffuse);
-  Nits3  direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten);
+  float3 absorption_coeffs        = g_RenderSettings.absorption_coeffs;
+  float3 scattering_coeffs        = g_RenderSettings.scattering_coeffs;
+  float  fog_density              = g_RenderSettings.fog_density;
+  float  scattering_anisotropy    = g_RenderSettings.scattering_anisotropy;
 
-  bool   is_hovering_debug_mouse = all((uint2)(g_RenderSettings.mouse_pos * screen_size) == dispatch_thread_id);
-
-  Nits3  indirect_luminance = Nits3::zero();
-  if (!g_RenderSettings.disable_diffuse_gi)
+  Nits3  direct_luminance         = Nits3::zero();
+  Nits3  indirect_luminance       = Nits3::zero();
+  uint   material_id              = gbuffer_material_ids[dispatch_thread_id];
+  if (material_id != 0)
   {
-    float2 screen_uvs       = (float2(dispatch_thread_id) + 0.5f) / 128.0f;
-    float blue_noise        = g_BlueNoiseUnorm.Sample(g_PointSamplerWrap, float3(screen_uvs, g_ViewportBuffer.frame_id % 64));
-    indirect_luminance      = sample_indirect_luminance(ws_pos, normal, diffuse, diffuse_gi_page_table, diffuse_gi_probes, blue_noise, is_hovering_debug_mouse && g_RenderSettings.debug_gi_sample_probes);
+    float3 diffuse      = gbuffer_diffuse_metallic[dispatch_thread_id].rgb;
+    float  roughness    = gbuffer_normal_roughness[dispatch_thread_id].a;
+    float  metallic     = gbuffer_diffuse_metallic[dispatch_thread_id].a;
+    float3 normal       = normalize(gbuffer_normal_roughness[dispatch_thread_id].xyz);
+
+
+    float shadow_atten = light_visibility(
+      light_dir,
+      ws_pos + normal * 0.1f,
+      normal,
+      1e27f,
+      0.001f
+    );
+
+    float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, absorption_coeffs, scattering_coeffs);
+
+    BSDF   directional_bsdf   = cook_torrance_bsdf(light_dir, view_dir, normal, roughness, metallic, diffuse);
+           direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten * underwater_attenuation);
+
+    bool   is_hovering_debug_mouse = all((uint2)(g_RenderSettings.mouse_pos * screen_size) == dispatch_thread_id);
+
+    if (!g_RenderSettings.disable_diffuse_gi)
+    {
+      float2 screen_uvs       = (float2(dispatch_thread_id) + 0.5f) / 128.0f;
+      float blue_noise        = g_BlueNoiseUnorm.Sample(g_PointSamplerWrap, float3(screen_uvs, g_ViewportBuffer.frame_id % 64));
+      indirect_luminance      = sample_indirect_luminance(ws_pos, normal, diffuse, diffuse_gi_page_table, diffuse_gi_probes, blue_noise, is_hovering_debug_mouse && g_RenderSettings.debug_gi_sample_probes);
+    }
   }
+
+  // Apply underwater scattering
+  direct_luminance          = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, view_pos, view_dir, view_dist, scattering_anisotropy, absorption_coeffs, scattering_coeffs, fog_density);
 
   Nits3 luminance;
   luminance.m_Value         = direct_luminance.m_Value + indirect_luminance.m_Value;

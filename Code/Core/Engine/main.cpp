@@ -23,7 +23,7 @@
 
 #include "Core/Engine/Shaders/interlop.hlsli"
 
-enum ViewerInput : u32
+enum GlobalInput : u32
 {
   kCameraMoveEnable = 0,
 
@@ -40,10 +40,21 @@ enum ViewerInput : u32
   kCameraMoveUp,
   kCameraMoveDown,
   kCameraMoveFast,
+
+  kGlobalInputCount
+};
+
+enum GameInput : u32
+{
+  kPlayerMoveForward = kGlobalInputCount,
+  kPlayerMoveBackward,
+  kPlayerMoveLeft,
+  kPlayerMoveRight,
+  kPlayerMoveBoost,
 };
 
 static bool
-register_viewer_input()
+register_flycam_input()
 {
   if (!input_map_digital(kCameraMoveEnable,   PhysicalMouseId::kRightButton )) { return false; }
   if (!input_map_analog (kCameraRotateX,      PhysicalMouseId::kRelPositionX)) { return false; }
@@ -62,17 +73,21 @@ register_viewer_input()
   return true;
 }
 
-static void
-application_entry(Win32 win32)
+static bool
+register_game_input()
 {
-  Window* window = HEAP_ALLOC(Window, g_InitHeap, 1);
-  init_window(window, win32, 1920, 1080, g_EngineSettings.fullscreen);
+  if (!input_map_digital(kPlayerMoveForward,  PhysicalKeyboardId::kW        )) { return false; }
+  if (!input_map_digital(kPlayerMoveBackward, PhysicalKeyboardId::kS        )) { return false; }
+  if (!input_map_digital(kPlayerMoveLeft,     PhysicalKeyboardId::kA        )) { return false; }
+  if (!input_map_digital(kPlayerMoveRight,    PhysicalKeyboardId::kD        )) { return false; }
+  if (!input_map_digital(kPlayerMoveBoost,    PhysicalKeyboardId::kLeftShift)) { return false; }
 
-  init_engine(window);
-  defer { destroy_engine(); };
+  return true;
+}
 
-  register_viewer_input();
-
+static ModelInstHandle
+init_sponza()
+{
   Camera* camera = get_scene_camera();
   camera->world_pos = Vec3(8.28f, 4.866f, 0.685f);
   camera->pitch     = -0.203f;
@@ -88,84 +103,207 @@ application_entry(Win32 win32)
   directional_light->sky_diffuse     = Vec3(0.529, 0.807, 0.921);
   directional_light->sky_illuminance = 20000;
 
-  u64 sponza_load_start_timestamp  = begin_cpu_profiler_timestamp();
-  ModelHandle     sponza_model     = kick_model_load(ASSET_ID("Assets/Source/sponza/Sponza.gltf"));
-  ModelHandle     mini_sub_model   = kick_model_load(ASSET_ID("Assets/Source/Divers/minisub.glb"));
-  ModelInstHandle sponza           = alloc_model_inst(sponza_model, 0);
-  ModelInstHandle mini_sub_inst    = alloc_model_inst(mini_sub_model, 0);
-  bool        is_model_loaded      = false;
+  ModelHandle     sponza_model = kick_model_load(ASSET_ID("Assets/Source/sponza/Sponza.gltf"));
+  ModelInstHandle sponza       = alloc_model_inst(sponza_model, 0);
+  return sponza;
+}
+
+static bool
+process_free_camera_input(const InputState* input)
+{
+  bool move_enabled = input_pressed_continuous(input, kCameraMoveEnable);
+  input_set_mouse_visible(!move_enabled);
+  Vec2 camera_look_input = Vec2(input_read_analog(input, kCameraRotateX), input_read_analog(input, kCameraRotateY));
+
+  if (move_enabled)
+  {
+    Camera* camera = get_scene_camera();
+    Vec2 delta = camera_look_input * 0.001f;
+    camera->pitch -= delta.y;
+    camera->yaw   += delta.x;
+
+    Vec3 move;
+    if (input_pressed_continuous(input, kCameraMoveForward))
+    {
+      move.z += 1.0f;
+    }
+    if (input_pressed_continuous(input, kCameraMoveBackward))
+    {
+      move.z -= 1.0f;
+    }
+    if (input_pressed_continuous(input, kCameraMoveRight))
+    {
+      move.x += 1.0f;
+    }
+    if (input_pressed_continuous(input, kCameraMoveLeft))
+    {
+      move.x -= 1.0f;
+    }
+    if (input_pressed_continuous(input, kCameraMoveUp))
+    {
+      move.y += 1.0f;
+    }
+    if (input_pressed_continuous(input, kCameraMoveDown))
+    {
+      move.y -= 1.0f;
+    }
+    // TODO(Brandon): Something is completely fucked with my quaternion math...
+    Quat rot = quat_from_rotation_y(camera->yaw); // * quat_from_rotation_x(-scene.camera.pitch);  //quat_from_euler_yxz(scene.camera.yaw, 0, 0);
+    move = rotate_vec3_by_quat(move, rot);
+    move *= 2.0f / 60.0f;
+    if (input_pressed_continuous(input, kCameraMoveFast))
+    {
+      move *= 5.0f;
+    }
+
+    camera->world_pos += move;
+  }
+
+  return move_enabled;
+}
+
+struct PlayerController
+{
+  Vec3 ws_pos      = Vec3(0.0f, 0.0f, 0.0f);
+  Vec3 ws_velocity = Vec3(0.0f, 0.0f, 0.0f);
+};
+
+struct MiniSub
+{
+  ModelInstHandle model_inst;
+};
+
+static void
+process_player_input(PlayerController* player, const InputState* input, f32 delta_time)
+{
+  Vec3 thrust_vector;
+  if (input_pressed_continuous(input, kPlayerMoveForward))
+  {
+    thrust_vector.z += 1.0f;
+  }
+  if (input_pressed_continuous(input, kPlayerMoveBackward))
+  {
+    thrust_vector.z -= 1.0f;
+  }
+  if (input_pressed_continuous(input, kPlayerMoveRight))
+  {
+    thrust_vector.x += 1.0f;
+  }
+  if (input_pressed_continuous(input, kPlayerMoveLeft))
+  {
+    thrust_vector.x -= 1.0f;
+  }
+
+  thrust_vector *= 0.25f;
+  if (input_pressed_continuous(input, kPlayerMoveBoost))
+  {
+    thrust_vector *= 2.0f;
+  }
+
+  // 20 m/s is the maximum velocity
+  f32 kMaxVelocity = 5.0f;
+
+  player->ws_velocity += thrust_vector;
+  player->ws_velocity.x = CLAMP(player->ws_velocity.x, -kMaxVelocity, kMaxVelocity);
+  player->ws_velocity.z = CLAMP(player->ws_velocity.z, -kMaxVelocity, kMaxVelocity);
+
+  player->ws_pos += player->ws_velocity * delta_time;
+}
+
+static void
+application_entry(Win32 win32)
+{
+  Window* window = HEAP_ALLOC(Window, g_InitHeap, 1);
+  init_window(window, win32, 1920, 1080, g_EngineSettings.fullscreen);
+
+  bool successfully_inited = init_engine(window);
+  if (!successfully_inited)
+  {
+    dbgln("Failed to initialize engine, shutting down!");
+    return;
+  }
+  defer { destroy_engine(); };
+
+  register_flycam_input();
+
+  PlayerController player_controller;
+  MiniSub          mini_sub;
+
+  if (g_EngineSettings.sponza)
+  {
+    init_sponza();
+  }
+  else
+  {
+    register_game_input();
+
+    Camera* camera = get_scene_camera();
+    camera->world_pos = Vec3(0.0f, 20.0f, -16.0f);
+    camera->pitch     = -0.95f;
+    camera->yaw       = 0.0f;
+
+    DirectionalLight* directional_light = get_scene_directional_light();
+    directional_light->temperature = 5000;
+    directional_light->direction = Vec3(-1.0f, -1.0f, 0.0f);
+    directional_light->illuminance = 75000.0f;
+    directional_light->direction.x = -0.380f;
+    directional_light->direction.y = -1.0f;
+    directional_light->direction.z = -0.180f;
+    directional_light->sky_diffuse     = Vec3(0.529, 0.807, 0.921);
+    directional_light->sky_illuminance = 20000;
+
+    player_controller.ws_pos.y = -2.0f;
+
+    ModelHandle mini_sub_model = kick_model_load(ASSET_ID("Assets/Source/Divers/minisub.glb"));
+    mini_sub.model_inst        = alloc_model_inst(mini_sub_model, 0);
+
+    ModelHandle terrain_model  = kick_model_load(ASSET_ID("Assets/Source/Divers/demo_terrain.glb"));
+    alloc_model_inst(terrain_model, 0);
+
+    g_Renderer.settings.absorption_tint       = Vec3(0.092, 0.403, 0.601);
+    g_Renderer.settings.absorption_scale      = 0.03f;
+    g_Renderer.settings.scattering_tint       = Vec3(0.034, 0.609, 0.789);
+    g_Renderer.settings.scattering_scale      = 0.035f;
+    g_Renderer.settings.scattering_anisotropy = 0.320f;
+    g_Renderer.settings.fog_density           = 1.130f;
+  }
+
   bool done = false;
   while (!done)
   {
     engine_update();
-    if (!is_model_loaded && sponza_model.is_loaded())
-    {
-      is_model_loaded = true;
-      f64 sponza_load_time_ms = end_cpu_profiler_timestamp(sponza_load_start_timestamp);
-      dbgln("Loaded sponza in %f ms!", sponza_load_time_ms);
-    }
 
     InputState input;
     engine_query_input(&input, &done);
-
-    bool move_enabled = input_pressed_continuous(&input, kCameraMoveEnable);
-    if (!input_set_mouse_visible(!move_enabled))
-    {
-      dbgln("Failed to set mouse visibility!");
-    }
 
     Vec2 mouse_pixel_pos   = Vec2(input_read_analog(&input, kMouseX), input_read_analog(&input, kMouseY));
     Vec2 mouse_pos         = mouse_pixel_pos / Vec2((f32)window->swap_chain.width, (f32)window->swap_chain.height);
     g_Renderer.settings.mouse_pos = mouse_pos;
 
-    Vec2 camera_look_input = Vec2(input_read_analog(&input, kCameraRotateX), input_read_analog(&input, kCameraRotateY));
-
-    if (move_enabled)
-    {
-      Vec2 delta = camera_look_input * 0.001f;
-      camera->pitch -= delta.y;
-      camera->yaw   += delta.x;
-
-      Vec3 move;
-      if (input_pressed_continuous(&input, kCameraMoveForward))
-      {
-        move.z += 1.0f;
-      }
-      if (input_pressed_continuous(&input, kCameraMoveBackward))
-      {
-        move.z -= 1.0f;
-      }
-      if (input_pressed_continuous(&input, kCameraMoveRight))
-      {
-        move.x += 1.0f;
-      }
-      if (input_pressed_continuous(&input, kCameraMoveLeft))
-      {
-        move.x -= 1.0f;
-      }
-      if (input_pressed_continuous(&input, kCameraMoveUp))
-      {
-        move.y += 1.0f;
-      }
-      if (input_pressed_continuous(&input, kCameraMoveDown))
-      {
-        move.y -= 1.0f;
-      }
-      // TODO(Brandon): Something is completely fucked with my quaternion math...
-      Quat rot = quat_from_rotation_y(camera->yaw); // * quat_from_rotation_x(-scene.camera.pitch);  //quat_from_euler_yxz(scene.camera.yaw, 0, 0);
-      move = rotate_vec3_by_quat(move, rot);
-      move *= 2.0f / 60.0f;
-      if (input_pressed_continuous(&input, kCameraMoveFast))
-      {
-        move *= 5.0f;
-      }
-
-      camera->world_pos += move;
-    }
-
     if (done)
     {
       break;
+    }
+
+    bool is_free_cam = process_free_camera_input(&input);
+
+    if (!g_EngineSettings.sponza && !is_free_cam && 0)
+    {
+      process_player_input(&player_controller, &input, 1.0f / 60.0f);
+
+      // Move the camera
+      if (Camera* camera = get_scene_camera())
+      {
+        camera->world_pos = player_controller.ws_pos + Vec3(0.0f, 20.0f, -16.0f);
+        camera->pitch     = -0.95f;
+        camera->yaw       = 0.0f;
+      }
+
+      // Move the mini sub
+      if (ModelInst* model_inst = resolve_model_inst_mutable(mini_sub.model_inst))
+      {
+        model_inst->obj_to_world.cols[3] = Vec4(player_controller.ws_pos, 1.0f);
+      }
     }
 
     engine_submit();

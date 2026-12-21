@@ -144,6 +144,17 @@ render_handler_debug_ui(const RenderEntry* entry, u32)
   ImGui::DragFloat3("Sky Diffuse",         (f32*)&directional_light->sky_diffuse, 0.1f, 0.0f, 1.0f);
   ImGui::DragFloat ("Sky Intensity (Lux)", &directional_light->sky_illuminance, 10.0f, 0.0f, 100000.0f);
 
+  ImGui::SetNextItemWidth(200.0f); 
+  ImGui::ColorPicker3("Absorption Tint",  (f32*)&g_Renderer.settings.absorption_tint, ImGuiColorEditFlags_PickerHueWheel);
+  ImGui::DragFloat   ("Absorption Scale",  &g_Renderer.settings.absorption_scale, 0.001f, 0.0f, 1.0f);
+  ImGui::SetNextItemWidth(200.0f);
+  ImGui::ColorPicker3("Scattering Tint",  (f32*)&g_Renderer.settings.scattering_tint, ImGuiColorEditFlags_PickerHueWheel);
+  ImGui::DragFloat   ("Scattering Scale",  &g_Renderer.settings.scattering_scale, 0.001f, 0.0f, 1.0f);
+  ImGui::DragFloat   ("Scattering Anisotropy", &g_Renderer.settings.scattering_anisotropy, 0.01f, 0.0f, 1.0f);
+  ImGui::DragFloat   ("Fog Density", &g_Renderer.settings.fog_density, 0.01f, 0.0f, 10.0f);
+  ImGui::DragInt     ("Volumetric Fog Sample Count", (s32*)&g_Renderer.settings.scattering_step_count, 1.0f, 0, 128);
+  ImGui::DragFloat   ("Water Level", &g_Renderer.settings.water_level, 0.1f, -100.0f, 1000.0f);
+
   ImGui::InputFloat3("Camera Position", (f32*)&camera->world_pos);
 
   ImGui::Combo("Debug Layer", (s32*)&g_Renderer.settings.debug_layer, kRenderDebugLayerNames, kRenderDebugLayerCount);

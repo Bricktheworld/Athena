@@ -278,13 +278,20 @@ struct RenderSettingsGpu
   f32    aperture;                      // In f-stops (aperture 16 => f/16)
   f32    shutter_time;                  // In seconds
   f32    iso;                           // (100, 200, etc.)
-  u32    __pad0__;
+  u32    diffuse_gi_ray_budget;
 
   Vec2   mouse_pos;
-  u32    diffuse_gi_ray_budget;
-  u32    __pad2__;
+  u32    scattering_step_count;
+  f32    scattering_anisotropy;
+
+  Vec3   scattering_coeffs;
+  f32    water_level;
+
+  Vec3   absorption_coeffs;
+  f32    fog_density;
 
   Vec3   diffuse_gi_probe_spacing;
+
   // Flags
   u32    disable_taa:               1;
   u32    disable_diffuse_gi:        1;
