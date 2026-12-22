@@ -287,7 +287,7 @@ struct RenderSettingsGpu
   Vec3   scattering_coeffs;
   f32    water_level;
 
-  Vec3   absorption_coeffs;
+  Vec3   extinction_coeffs;
   f32    fog_density;
 
   Vec3   diffuse_gi_probe_spacing;

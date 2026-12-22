@@ -347,7 +347,7 @@ void CS_RtDiffuseGiTraceRays(
     float  view_dist             = length(cws_pos);
     float3 view_dir              = normalize(-cws_pos);
 
-    float3 absorption_coeffs     = g_RenderSettings.absorption_coeffs;
+    float3 extinction_coeffs     = g_RenderSettings.extinction_coeffs;
     float3 scattering_coeffs     = g_RenderSettings.scattering_coeffs;
     float  fog_density           = g_RenderSettings.fog_density;
     float  scattering_anisotropy = g_RenderSettings.scattering_anisotropy;
@@ -391,13 +391,13 @@ void CS_RtDiffuseGiTraceRays(
       Lux3  directional_illuminance;
       directional_illuminance.m_Value = directional_light.illuminance * directional_light.diffuse.rgb;
 
-      float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, absorption_coeffs, scattering_coeffs);
+      float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, extinction_coeffs);
 
       BSDF  directional_bsdf   = lambertian_diffuse_bsdf(normal, light_dir, diffuse);
       Nits3 direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten * underwater_attenuation);
 
 
-      direct_luminance         = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, probe_ws_pos, view_dir, view_dist, scattering_anisotropy, absorption_coeffs, scattering_coeffs, fog_density);
+      direct_luminance         = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, probe_ws_pos, view_dir, view_dist, scattering_anisotropy, scattering_coeffs, extinction_coeffs, fog_density);
 
       Nits3 indirect_luminance = sample_indirect_luminance(ws_pos, normal, diffuse, page_table, probe_buffer);
 

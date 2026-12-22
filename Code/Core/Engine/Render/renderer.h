@@ -130,10 +130,10 @@ struct RenderSettings
   f32   scattering_anisotropy     = 0.8f;
   u32   scattering_step_count     = 10;
 
-  Vec3  absorption_tint           = Vec3(0.0f, 0.0f, 0.0f);
-  f32   absorption_scale          = 0.04f;
+  Vec3  extinction_tint           = Vec3(0.0f, 0.0f, 0.0f);
+  f32   extinction_scale          = 0.06f;
   Vec3  scattering_tint           = Vec3(0.0f, 0.0f, 0.0f);
-  f32   scattering_scale          = 0.04f;
+  f32   scattering_scale          = 0.02f;
   f32   fog_density               = 1.0f;
   f32   water_level               = 50.0f;
 
@@ -164,13 +164,15 @@ inline RenderSettingsGpu to_gpu_render_settings(const RenderSettings& settings)
   ret.iso                       = settings.iso;
   ret.diffuse_gi_probe_spacing  = settings.diffuse_gi_probe_spacing;
   
-  f32  absorption_scale         = CLAMP(settings.absorption_scale, 0.0f, 1.0f);
+  f32  extinction_scale         = CLAMP(settings.extinction_scale, 0.0f, 1.0f);
   f32  scattering_scale         = CLAMP(settings.scattering_scale, 0.0f, 1.0f);
-  Vec3 scattering_coeffs        = (Vec3(1.0f, 1.0f, 1.0f) - settings.scattering_tint) * scattering_scale;
-  Vec3 absorption_coeffs        = (Vec3(1.0f, 1.0f, 1.0f) - settings.absorption_tint) * absorption_scale;
+  Vec3 extinction_coeffs        = (Vec3(1.0f, 1.0f, 1.0f) - settings.extinction_tint) * extinction_scale;
+  Vec3 scattering_coeffs        = settings.scattering_tint * scattering_scale;
+  // Energy conservation, scattering coeffs cannot be greater than the total extinction
+       scattering_coeffs        = Vec3(MIN(extinction_coeffs.x, scattering_coeffs.x), MIN(extinction_coeffs.y, scattering_coeffs.y), MIN(extinction_coeffs.z, scattering_coeffs.z));
   ret.water_level               = settings.water_level;
   ret.scattering_coeffs         = scattering_coeffs;
-  ret.absorption_coeffs         = absorption_coeffs;
+  ret.extinction_coeffs         = extinction_coeffs;
   ret.fog_density               = settings.fog_density;
   ret.scattering_anisotropy     = settings.scattering_anisotropy;
   ret.scattering_step_count     = settings.scattering_step_count;

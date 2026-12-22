@@ -260,12 +260,12 @@ application_entry(Win32 win32)
     ModelHandle terrain_model  = kick_model_load(ASSET_ID("Assets/Source/Divers/demo_terrain.glb"));
     alloc_model_inst(terrain_model, 0);
 
-    g_Renderer.settings.absorption_tint       = Vec3(0.092, 0.403, 0.601);
-    g_Renderer.settings.absorption_scale      = 0.03f;
-    g_Renderer.settings.scattering_tint       = Vec3(0.034, 0.609, 0.789);
-    g_Renderer.settings.scattering_scale      = 0.035f;
-    g_Renderer.settings.scattering_anisotropy = 0.320f;
-    g_Renderer.settings.fog_density           = 1.130f;
+    g_Renderer.settings.extinction_tint       = Vec3(0.092f, 0.529f, 0.601f);
+    g_Renderer.settings.extinction_scale      = 0.06f;
+    g_Renderer.settings.scattering_tint       = Vec3(0.117f, 0.537f, 1.000f);
+    g_Renderer.settings.scattering_scale      = 0.024f;
+    g_Renderer.settings.scattering_anisotropy = 0.540f;
+    g_Renderer.settings.fog_density           = 2.140f;
   }
 
   bool done = false;

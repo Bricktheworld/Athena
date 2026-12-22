@@ -145,8 +145,8 @@ render_handler_debug_ui(const RenderEntry* entry, u32)
   ImGui::DragFloat ("Sky Intensity (Lux)", &directional_light->sky_illuminance, 10.0f, 0.0f, 100000.0f);
 
   ImGui::SetNextItemWidth(200.0f); 
-  ImGui::ColorPicker3("Absorption Tint",  (f32*)&g_Renderer.settings.absorption_tint, ImGuiColorEditFlags_PickerHueWheel);
-  ImGui::DragFloat   ("Absorption Scale",  &g_Renderer.settings.absorption_scale, 0.001f, 0.0f, 1.0f);
+  ImGui::ColorPicker3("Extinction Tint",  (f32*)&g_Renderer.settings.extinction_tint, ImGuiColorEditFlags_PickerHueWheel);
+  ImGui::DragFloat   ("Extinction Scale",  &g_Renderer.settings.extinction_scale, 0.001f, 0.0f, 1.0f);
   ImGui::SetNextItemWidth(200.0f);
   ImGui::ColorPicker3("Scattering Tint",  (f32*)&g_Renderer.settings.scattering_tint, ImGuiColorEditFlags_PickerHueWheel);
   ImGui::DragFloat   ("Scattering Scale",  &g_Renderer.settings.scattering_scale, 0.001f, 0.0f, 1.0f);

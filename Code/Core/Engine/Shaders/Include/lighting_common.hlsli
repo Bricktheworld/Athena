@@ -297,14 +297,10 @@ float3 get_underwater_light_direction(DirectionalLight light, float3 wave_normal
   return refract(normalize(light.direction.xyz), wave_normal, 0.75f /*1.0 / 1.3333*/);
 }
 
-float3 get_underwater_light_attenuation(float3 ws_pos, float3 absorption_coeffs, float3 scattering_coeffs)
+float3 get_underwater_light_attenuation(float3 ws_pos, float3 extinction_coeffs)
 {
-  float3 absorption            = saturate(absorption_coeffs);
-  float3 out_scattering        = saturate(scattering_coeffs);
-  float3 total_extinction      = out_scattering + absorption;
-
   float  underwater_depth      = max(0.0f, g_RenderSettings.water_level - ws_pos.y);
-  float3 water_transmittance   = exp(-underwater_depth * total_extinction);
+  float3 water_transmittance   = exp(-underwater_depth * extinction_coeffs);
   return water_transmittance;
 }
 
@@ -316,8 +312,8 @@ Nits3 apply_underwater_scattering(
   float3 view_dir,
   float  view_dist,
   float  scattering_anisotropy,
-  float3 absorption_coeffs,
   float3 scattering_coeffs,
+  float3 extinction_coeffs,
   float  fog_density
 ) {
   float3 L                     = -normalize(light_dir);
@@ -329,10 +325,6 @@ Nits3 apply_underwater_scattering(
   float  VdotL                 = dot(ray_dir, L);
   float  in_scattering_phase   = henyey_greenstein(VdotL, scattering_anisotropy);
 
-  float3 absorption            = saturate(absorption_coeffs);
-  float3 out_scattering        = saturate(scattering_coeffs);
-  float3 total_extinction      = out_scattering + absorption;
-
   float  t                     = 0.5f * dt;
   float3 in_scattering         = float3(0.0f, 0.0f, 0.0f);
   float3 transmittance         = float3(1.0f, 1.0f, 1.0f);
@@ -343,11 +335,11 @@ Nits3 apply_underwater_scattering(
 
     float3 ws_pos              = view_pos + ray_dir * t;
     // TODO(bshihabi): Add volumetric noise/variation in the fog
-    float3 step_transmittance  = exp(-dt * total_extinction * fog_density);
+    float3 step_transmittance  = exp(-dt * extinction_coeffs * fog_density);
 
-    float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, absorption_coeffs, scattering_coeffs);
+    float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, extinction_coeffs);
 
-    in_scattering             += direct_illuminance.attenuated(underwater_attenuation).m_Value * in_scattering_phase * out_scattering.bgr * fog_density * transmittance * dt;
+    in_scattering             += direct_illuminance.attenuated(underwater_attenuation).m_Value * in_scattering_phase * scattering_coeffs * fog_density * transmittance * dt;
     transmittance             *= step_transmittance;
   }
 
