@@ -40,7 +40,7 @@ jobs:
     - name: Cook Assets
       working-directory: ${{env.GITHUB_WORKSPACE}}
 
-      run: ./vs/assetbuilder/output/win64/${{env.BUILD_CONFIGURATION}}/assetbuilder.exe Assets/Source/sponza/Sponza.gltf .
+      run: ./vs/assetbuilder/output/win64/${{env.BUILD_CONFIGURATION}}/assetbuilder.exe -model Assets/Source/sponza/Sponza.gltf .
     
     - name: Create zip
       working-directory: ${{env.GITHUB_WORKSPACE}}

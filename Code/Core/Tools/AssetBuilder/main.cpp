@@ -12,7 +12,49 @@
 static AllocHeap g_InitHeap;
 
 static DONT_IGNORE_RETURN bool
-build_asset(const char* model_path, const char* project_root)
+build_texture(AllocHeap texture_allocator, ID3D12Device* device, const char* texture_path, const char* project_root)
+{
+  if (texture_path[0] == 0)
+  {
+    return false;
+  }
+
+  ImportedTexture imported_texture;
+  bool res = import_texture(texture_allocator, texture_path, project_root, &imported_texture);
+  if (!res)
+  {
+    printf("Failed to import texture! Skipping...\n");
+    return false;
+  }
+
+  res = write_texture_to_asset(device, project_root, imported_texture);
+  if (!res)
+  {
+    printf("Failed to write texture to asset!\n");
+    return false;
+  }
+
+  return true;
+}
+
+static DONT_IGNORE_RETURN bool
+build_texture(const char* texture_path, const char* project_root)
+{
+  size_t kTextureAllocatorCommitSize  = MiB(512);
+  size_t kTextureAllocatorReserveSize = GiB(8);
+  LinearAllocator texture_allocator = init_linear_allocator(kTextureAllocatorCommitSize, kTextureAllocatorReserveSize);
+  defer { destroy_linear_allocator(&texture_allocator); };
+
+  ID3D12Device* device = nullptr;
+  HASSERT(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device)));
+
+  defer { COM_RELEASE(device); };
+
+  return build_texture(texture_allocator, device, texture_path, project_root);
+}
+
+static DONT_IGNORE_RETURN bool
+build_model(const char* model_path, const char* project_root)
 {
   asset_builder::ImportedModel     imported_model;
 
@@ -70,6 +112,7 @@ build_asset(const char* model_path, const char* project_root)
     for (u32 itexture = 0; itexture < mat->num_textures; itexture++)
     {
       defer { reset_linear_allocator(&texture_allocator); };
+
       const char* texture_path = mat->texture_paths[itexture];
       if (texture_path[0] == 0)
       {
@@ -77,19 +120,10 @@ build_asset(const char* model_path, const char* project_root)
         continue;
       }
 
-      ImportedTexture imported_texture;
-      res = import_texture(texture_allocator, texture_path, project_root, &imported_texture);
+      res = build_texture(texture_allocator, device, texture_path, project_root);
       if (!res)
       {
-        printf("Failed to import texture! Skipping...\n");
-        continue;
-      }
-
-      res = write_texture_to_asset(device, project_root, imported_texture);
-      if (!res)
-      {
-        printf("Failed to write texture to asset!\n");
-        continue;
+        printf("Failed to build texture %s\n", texture_path);
       }
     }
   }
@@ -98,23 +132,24 @@ build_asset(const char* model_path, const char* project_root)
 }
 
 
-// AssetBuilder.exe <input_path> <project_root_dir>
+// AssetBuilder.exe -<type> <input_path> <project_root_dir>
 int main(int argc, const char** argv)
 {
   static constexpr size_t kInitHeapSize = MiB(128);
 
-  if (argc != 3)
+  if (argc != 4)
   {
     printf("Invalid arguments!\n");
-    printf("AssetBuilder.exe <input_path> <project_root>\n");
+    printf("AssetBuilder.exe -<type> <input_path> <project_root>\n");
     return 1;
   }
 
   argv++;
   argc--;
 
-  const char* input_path   = argv[0];
-  const char* project_root = argv[1];
+  const char* type         = argv[0];
+  const char* input_path   = argv[1];
+  const char* project_root = argv[2];
 
   u8* init_memory                = HEAP_ALLOC(u8, GLOBAL_HEAP, kInitHeapSize);
   LinearAllocator init_allocator = init_linear_allocator(init_memory, kInitHeapSize);
@@ -123,7 +158,21 @@ int main(int argc, const char** argv)
 
   init_thread_context();
 
-  bool res = build_asset(input_path, project_root);
+  bool res = true;
+  if (_stricmp(type, "-model") == 0)
+  {
+    res = build_model(input_path, project_root);
+  }
+  else if (_stricmp(type, "-texture") == 0)
+  {
+    res = build_texture(input_path, project_root);
+  }
+  else
+  {
+    printf("Unknown asset type: %s. Valid asset types are model, texture.\n", type + 1);
+    return 1;
+  }
+
   if (!res)
   {
     printf("Asset builder failed!\n");

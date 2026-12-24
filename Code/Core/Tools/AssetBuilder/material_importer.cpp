@@ -45,7 +45,7 @@ asset_builder::write_material_to_asset(const char* project_root, const ImportedM
       }
       else
       {
-        printf("Failed to find texture at path %s. Skipping this texture slot.", material.texture_paths[itexture]);
+        printf("Failed to find texture at path %s. Skipping this texture slot.\n", material.texture_paths[itexture]);
       }
     }
     memcpy(buffer + offset, &texture, sizeof(texture)); offset += sizeof(texture);
