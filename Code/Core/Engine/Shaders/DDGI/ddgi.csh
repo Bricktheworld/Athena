@@ -397,7 +397,7 @@ void CS_RtDiffuseGiTraceRays(
       Nits3 direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten * underwater_attenuation);
 
 
-      direct_luminance         = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, probe_ws_pos, view_dir, view_dist, scattering_anisotropy, scattering_coeffs, extinction_coeffs, fog_density);
+      direct_luminance         = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, probe_ws_pos, view_dir, view_dist, scattering_anisotropy, scattering_coeffs, extinction_coeffs, fog_density, 0);
 
       Nits3 indirect_luminance = sample_indirect_luminance(ws_pos, normal, diffuse, page_table, probe_buffer);
 

@@ -137,6 +137,9 @@ struct RenderSettings
   f32   fog_density               = 1.0f;
   f32   water_level               = 50.0f;
 
+  TextureHandle caustics_texture;
+  TextureHandle wave_normals_texture;
+
   bool  disable_taa               = false;
   bool  disable_diffuse_gi        = false;
   bool  disable_hdr               = false;
@@ -150,6 +153,7 @@ struct RenderSettings
   bool  freeze_occlusion_culling  = false;
   bool  disable_occlusion_culling = false;
   bool  disable_ray_tracing       = false;
+  bool  disable_caustics          = false;
 };
 
 inline RenderSettingsGpu to_gpu_render_settings(const RenderSettings& settings)

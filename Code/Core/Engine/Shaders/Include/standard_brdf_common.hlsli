@@ -17,6 +17,9 @@ struct StandardBrdfSrt
 
   // Output
   RWTexture2DPtr<float4>                 render_target;
+
+  Texture2DPtr<float4>                   caustics;
+  Texture2DPtr<float4>                   wave_normals;
 };
 
 #endif

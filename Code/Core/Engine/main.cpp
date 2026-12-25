@@ -257,6 +257,9 @@ application_entry(Win32 win32)
     ModelHandle mini_sub_model = kick_model_load(ASSET_ID("Assets/Source/Divers/minisub.glb"));
     mini_sub.model_inst        = alloc_model_inst(mini_sub_model, 0);
 
+    g_Renderer.settings.caustics_texture     = kick_texture_load(ASSET_ID("Assets/Source/Divers/caustics.png"));
+    g_Renderer.settings.wave_normals_texture = kick_texture_load(ASSET_ID("Assets/Source/Divers/ocean_waves_normal.png"));
+
     ModelHandle terrain_model  = kick_model_load(ASSET_ID("Assets/Source/Divers/demo_terrain.glb"));
     alloc_model_inst(terrain_model, 0);
 

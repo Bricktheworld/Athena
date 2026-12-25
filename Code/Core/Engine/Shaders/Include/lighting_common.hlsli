@@ -305,16 +305,17 @@ float3 get_underwater_light_attenuation(float3 ws_pos, float3 extinction_coeffs)
 }
 
 Nits3 apply_underwater_scattering(
-  Nits3  luminance,
-  Lux3   direct_illuminance,
-  float3 light_dir,
-  float3 view_pos,
-  float3 view_dir,
-  float  view_dist,
-  float  scattering_anisotropy,
-  float3 scattering_coeffs,
-  float3 extinction_coeffs,
-  float  fog_density
+          Nits3  luminance,
+          Lux3   direct_illuminance,
+          float3 light_dir,
+          float3 view_pos,
+          float3 view_dir,
+          float  view_dist,
+          float  scattering_anisotropy,
+          float3 scattering_coeffs,
+          float3 extinction_coeffs,
+          float  fog_density,
+  uniform uint   caustics_bindless_index
 ) {
   float3 L                     = -normalize(light_dir);
   float3 ray_dir               = -view_dir;
@@ -334,13 +335,22 @@ Nits3 apply_underwater_scattering(
     if (t >= view_dist) break;
 
     float3 ws_pos              = view_pos + ray_dir * t;
+    float  caustic_attenuation = 1.0f;
+    if (caustics_bindless_index && t < 5.0f && istep < 64)
+    {
+      Texture2D<float4> caustics = DEREF(caustics_bindless_index);
+      caustic_attenuation       += caustics.Sample(g_BilinearSamplerWrap, float2(ws_pos.xz / 4.0f) + g_ViewportBuffer.frame_id * 0.005f).x +
+                                   caustics.Sample(g_BilinearSamplerWrap, float2(ws_pos.xz / 4.0f) - float2(g_ViewportBuffer.frame_id * 0.004f, g_ViewportBuffer.frame_id * 0.006f)).x;
+    }
+
     // TODO(bshihabi): Add volumetric noise/variation in the fog
     float3 step_transmittance  = exp(-dt * extinction_coeffs * fog_density);
 
     float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, extinction_coeffs);
 
-    in_scattering             += direct_illuminance.attenuated(underwater_attenuation).m_Value * in_scattering_phase * scattering_coeffs * fog_density * transmittance * dt;
+    in_scattering             += direct_illuminance.attenuated(underwater_attenuation * caustic_attenuation).m_Value * in_scattering_phase * scattering_coeffs * fog_density * transmittance * dt;
     transmittance             *= step_transmittance;
+    // if (all(transmittance < 0.1f)) break;
   }
 
   Nits3 ret;

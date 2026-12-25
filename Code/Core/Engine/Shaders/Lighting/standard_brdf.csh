@@ -64,10 +64,41 @@ void CS_StandardBrdf(uint2 dispatch_thread_id : SV_DispatchThreadID)
       0.001f
     );
 
+    float3 caustic_attenuation = 1.0f;
+    float  caustic_intensity   = (float)get_underwater_light_attenuation(ws_pos, 0.3f);
+    if (g_Srt.caustics && caustic_intensity > 0.02f)
+    {
+      Texture2D<float4> caustics = DEREF(g_Srt.caustics);
+      float  t                   = g_ViewportBuffer.frame_id;
+      float3 wave_distort        = 0.0f;
+      if (g_Srt.wave_normals)
+      {
+        Texture2D<float4> wave_normals     = DEREF(g_Srt.wave_normals);
+        float2            wave_uv          = ws_pos.xz / 2.8f;
+                          wave_uv         += float2(0.1f, 0.5f) * t * 0.007f;
+                          wave_distort     = wave_normals.Sample(g_BilinearSamplerWrap, wave_uv).xyz * 2.0f - 1.0f;
+                          wave_distort.xz *= 0.0f;
+      }
+      float3 chroma_dispersion   = float3(0.0025f, 0.0f, -0.0025f);
+      const uint kSampleCount    = 2;
+      float2 uvs[] =
+      { 
+        ws_pos.xz / 7.6f + float2( 0.1f, 0.9f) * t * 0.005f, 
+        ws_pos.xz / 9.0f + float2(-0.7f, 0.3f) * t * 0.003f
+      };
+      [unroll]
+      for (uint isample = 0; isample < kSampleCount; isample++)
+      {
+        float3 sample            = caustics.Sample(g_BilinearSamplerWrap, uvs[isample] + chroma_dispersion.x + wave_distort.xz).x;
+               sample           += ddx(sample.rgb) * float3(-5.0f, 0.0f, 5.0f);
+        caustic_attenuation     += sample * caustic_intensity * wave_distort.y;
+      }
+    }
+
     float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, extinction_coeffs);
 
     BSDF   directional_bsdf   = cook_torrance_bsdf(light_dir, view_dir, normal, roughness, metallic, diffuse);
-           direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten * underwater_attenuation);
+           direct_luminance   = directional_bsdf * directional_illuminance.attenuated(shadow_atten * underwater_attenuation * caustic_attenuation);
 
     bool   is_hovering_debug_mouse = all((uint2)(g_RenderSettings.mouse_pos * screen_size) == dispatch_thread_id);
 
@@ -80,7 +111,7 @@ void CS_StandardBrdf(uint2 dispatch_thread_id : SV_DispatchThreadID)
   }
 
   // Apply underwater scattering
-  direct_luminance          = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, view_pos, view_dir, view_dist, scattering_anisotropy, scattering_coeffs, extinction_coeffs, fog_density);
+  direct_luminance          = apply_underwater_scattering(direct_luminance, directional_illuminance, light_dir, view_pos, view_dir, view_dist, scattering_anisotropy, scattering_coeffs, extinction_coeffs, fog_density, 0);
 
   Nits3 luminance;
   luminance.m_Value         = direct_luminance.m_Value + indirect_luminance.m_Value;
