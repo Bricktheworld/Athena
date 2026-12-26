@@ -155,6 +155,15 @@ render_handler_debug_ui(const RenderEntry* entry, u32)
   ImGui::DragInt     ("Volumetric Fog Sample Count", (s32*)&g_Renderer.settings.scattering_step_count, 1.0f, 0, 128);
   ImGui::DragFloat   ("Water Level", &g_Renderer.settings.water_level, 0.1f, -100.0f, 1000.0f);
 
+
+  ImGui::DragFloat("Caustic Animation Speed",                &g_Renderer.settings.caustic_animation_speed,                0.001f, 0.0f,   1.0f);
+  ImGui::DragFloat("Caustic Size",                           &g_Renderer.settings.caustic_size,                           0.01f,  0.0f,   10.0f);
+  ImGui::DragFloat("Caustic Chromatic Aberration Intensity", &g_Renderer.settings.caustic_chromatic_aberration_intensity, 0.01f,  0.0f,  100.0f);
+  ImGui::DragFloat("Caustic Voronoi Smoothness",             &g_Renderer.settings.caustic_voronoi_smoothness,             0.01f,  0.0f,   1.0f);
+  ImGui::DragFloat("Caustic Voronoi Falloff",                &g_Renderer.settings.caustic_voronoi_falloff,                0.01f,  0.0f,  10.0f);
+  ImGui::DragFloat("Caustic Focal Depth",                    &g_Renderer.settings.caustic_focal_depth,                    0.1f,   0.0f, 100.0f);
+  ImGui::DragFloat("Caustic Focal Falloff",                  &g_Renderer.settings.caustic_focal_falloff,                  0.01f,  0.0f,   1.0f);
+
   ImGui::InputFloat3("Camera Position", (f32*)&camera->world_pos);
 
   ImGui::Combo("Debug Layer", (s32*)&g_Renderer.settings.debug_layer, kRenderDebugLayerNames, kRenderDebugLayerCount);

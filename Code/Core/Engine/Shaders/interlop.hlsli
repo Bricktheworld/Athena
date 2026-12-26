@@ -290,6 +290,16 @@ struct RenderSettingsGpu
   Vec3   extinction_coeffs;
   f32    fog_density;
 
+  f32   caustic_animation_speed;
+  f32   caustic_size;
+  f32   caustic_chromatic_aberration_intensity;
+  f32   caustic_voronoi_smoothness;
+
+  f32   caustic_voronoi_falloff;
+  f32   caustic_focal_depth;
+  f32   caustic_focal_falloff;
+  f32   __pad0__;
+
   Vec3   diffuse_gi_probe_spacing;
 
   // Flags

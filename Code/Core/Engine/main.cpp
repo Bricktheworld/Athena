@@ -257,11 +257,12 @@ application_entry(Win32 win32)
     ModelHandle mini_sub_model = kick_model_load(ASSET_ID("Assets/Source/Divers/minisub.glb"));
     mini_sub.model_inst        = alloc_model_inst(mini_sub_model, 0);
 
-    g_Renderer.settings.caustics_texture     = kick_texture_load(ASSET_ID("Assets/Source/Divers/caustics.png"));
-    g_Renderer.settings.wave_normals_texture = kick_texture_load(ASSET_ID("Assets/Source/Divers/ocean_waves_normal.png"));
-
     ModelHandle terrain_model  = kick_model_load(ASSET_ID("Assets/Source/Divers/demo_terrain.glb"));
-    alloc_model_inst(terrain_model, 0);
+    ModelInstHandle terrain_inst = alloc_model_inst(terrain_model, 0);
+    if (ModelInst* model_inst = resolve_model_inst_mutable(terrain_inst))
+    {
+      model_inst->obj_to_world.cols[3] = Vec4(0.0f, 10.0f, 0.0f, 1.0f);
+    }
 
     g_Renderer.settings.extinction_tint       = Vec3(0.092f, 0.529f, 0.601f);
     g_Renderer.settings.extinction_scale      = 0.06f;

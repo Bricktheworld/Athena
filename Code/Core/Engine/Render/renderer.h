@@ -135,10 +135,15 @@ struct RenderSettings
   Vec3  scattering_tint           = Vec3(0.0f, 0.0f, 0.0f);
   f32   scattering_scale          = 0.02f;
   f32   fog_density               = 1.0f;
-  f32   water_level               = 50.0f;
+  f32   water_level               = 0.0f;
 
-  TextureHandle caustics_texture;
-  TextureHandle wave_normals_texture;
+  f32   caustic_animation_speed                = 0.024f;
+  f32   caustic_size                           = 2.0f;
+  f32   caustic_chromatic_aberration_intensity = 15.0f;
+  f32   caustic_voronoi_smoothness             = 0.8f;
+  f32   caustic_voronoi_falloff                = 3.75f;
+  f32   caustic_focal_depth                    = 5.0f;
+  f32   caustic_focal_falloff                  = 0.15f;
 
   bool  disable_taa               = false;
   bool  disable_diffuse_gi        = false;
@@ -180,6 +185,14 @@ inline RenderSettingsGpu to_gpu_render_settings(const RenderSettings& settings)
   ret.fog_density               = settings.fog_density;
   ret.scattering_anisotropy     = settings.scattering_anisotropy;
   ret.scattering_step_count     = settings.scattering_step_count;
+
+  ret.caustic_animation_speed                = settings.caustic_animation_speed;
+  ret.caustic_size                           = settings.caustic_size;
+  ret.caustic_chromatic_aberration_intensity = settings.caustic_chromatic_aberration_intensity;
+  ret.caustic_voronoi_smoothness             = settings.caustic_voronoi_smoothness;
+  ret.caustic_voronoi_falloff                = settings.caustic_voronoi_falloff;
+  ret.caustic_focal_depth                    = settings.caustic_focal_depth;
+  ret.caustic_focal_falloff                  = settings.caustic_focal_falloff;
 
   ret.disable_taa               = settings.disable_taa;
   ret.disable_diffuse_gi        = settings.disable_diffuse_gi;

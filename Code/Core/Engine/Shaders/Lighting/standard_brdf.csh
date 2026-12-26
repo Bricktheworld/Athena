@@ -4,6 +4,7 @@
 #include "../Include/standard_brdf_common.hlsli"
 #include "../Include/math.hlsli"
 #include "../Include/debug_draw.hlsli"
+#include "../Include/noise.hlsli"
 
 ConstantBuffer<StandardBrdfSrt> g_Srt : register(b0);
 
@@ -65,34 +66,17 @@ void CS_StandardBrdf(uint2 dispatch_thread_id : SV_DispatchThreadID)
     );
 
     float3 caustic_attenuation = 1.0f;
-    float  caustic_intensity   = (float)get_underwater_light_attenuation(ws_pos, 0.3f);
-    if (g_Srt.caustics && caustic_intensity > 0.02f)
+    float  caustic_focal_dist  = abs(g_RenderSettings.water_level - g_RenderSettings.caustic_focal_depth - ws_pos.y);
+    float  caustic_intensity   = exp(-caustic_focal_dist * g_RenderSettings.caustic_focal_falloff);
+    if (caustic_intensity > 0.02f)
     {
-      Texture2D<float4> caustics = DEREF(g_Srt.caustics);
-      float  t                   = g_ViewportBuffer.frame_id;
-      float3 wave_distort        = 0.0f;
-      if (g_Srt.wave_normals)
-      {
-        Texture2D<float4> wave_normals     = DEREF(g_Srt.wave_normals);
-        float2            wave_uv          = ws_pos.xz / 2.8f;
-                          wave_uv         += float2(0.1f, 0.5f) * t * 0.007f;
-                          wave_distort     = wave_normals.Sample(g_BilinearSamplerWrap, wave_uv).xyz * 2.0f - 1.0f;
-                          wave_distort.xz *= 0.0f;
-      }
-      float3 chroma_dispersion   = float3(0.0025f, 0.0f, -0.0025f);
-      const uint kSampleCount    = 2;
-      float2 uvs[] =
-      { 
-        ws_pos.xz / 7.6f + float2( 0.1f, 0.9f) * t * 0.005f, 
-        ws_pos.xz / 9.0f + float2(-0.7f, 0.3f) * t * 0.003f
-      };
-      [unroll]
-      for (uint isample = 0; isample < kSampleCount; isample++)
-      {
-        float3 sample            = caustics.Sample(g_BilinearSamplerWrap, uvs[isample] + chroma_dispersion.x + wave_distort.xz).x;
-               sample           += ddx(sample.rgb) * float3(-5.0f, 0.0f, 5.0f);
-        caustic_attenuation     += sample * caustic_intensity * wave_distort.y;
-      }
+      float  t                     = g_ViewportBuffer.frame_id;
+      float3 voronoi_noise_pos_3d  = float3(ws_pos.xz / g_RenderSettings.caustic_size, t * g_RenderSettings.caustic_animation_speed);
+      float  voronoi_noise         = voronoi_noise_smooth_3d(voronoi_noise_pos_3d, g_RenderSettings.caustic_voronoi_smoothness);
+             voronoi_noise         = pow(voronoi_noise, g_RenderSettings.caustic_voronoi_falloff);
+      float3 chromatic_aberration  = voronoi_noise;
+             chromatic_aberration += ddx(chromatic_aberration.rgb) * float3(-1.0f, 0.0f, 1.0f) * g_RenderSettings.caustic_chromatic_aberration_intensity;
+      caustic_attenuation         += chromatic_aberration * caustic_intensity;
     }
 
     float3 underwater_attenuation = get_underwater_light_attenuation(ws_pos, extinction_coeffs);
