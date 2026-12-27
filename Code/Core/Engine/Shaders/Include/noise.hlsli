@@ -59,7 +59,7 @@ voronoi_noise_smooth_3d(float3 pos, float smoothness)
 
   float  min_dist = 8.0f;
   [unroll]
-  for (int z = -2; z <= 2; z++)
+  for (int z = -1; z <= 1; z++)
   [unroll]
   for (int y = -2; y <= 2; y++)
   [unroll]
